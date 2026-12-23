@@ -1,0 +1,82 @@
+# La Percée
+
+# --- Dépendances (se réinstallent avec « npm install ») ---
+node_modules/
+.npm/
+.pnpm-store/
+.yarn/
+
+# --- Résultats des tests et captures d'écran ---
+/tests/resultats/
+/tests/captures/
+/outils/carte/sorties/
+coverage/
+*.lcov
+.nyc_output/
+
+# --- Construction ---
+# jeu/moteur/ est volontairement suivi par git : sans ces fichiers, le jeu ne
+# s'ouvre pas d'un double-clic. On n'ignore que les restes de mise au point.
+*.map
+/dist/
+/build/
+*.tsbuildinfo
+.cache/
+
+# --- Blender et textures d'origine ---
+# Les originaux se retéléchargent avec modeles/textures.py ; les modèles cuits
+# se refont avec soldats.py et decor.py.
+/modeles/originaux/
+/modeles/cuits/
+*.blend1
+*.blend2
+*.blend@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# --- Journaux et fichiers temporaires ---
+*.log
+npm-debug.log*
+*.tmp
+*.temp
+*.bak
+*.orig
+*.swp
+*~
+.~lock.*
+
+# --- Secrets et réglages personnels ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.claude/settings.local.json
+
+# --- Éditeurs ---
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
+*.code-workspace
+
+# --- Système ---
+Thumbs.db
+ehthumbs.db
+desktop.ini
+$RECYCLE.BIN/
+*.lnk
+.DS_Store
+._*
+.Trashes
+.directory
+
+# --- Paquets à distribuer ---
+/livraison/
+*.zip
+*.7z
+*.rar
