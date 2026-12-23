@@ -1,0 +1,21 @@
+{
+  "name": "la-percee",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Jeu de tranchées en temps réel, dans le navigateur.",
+  "scripts": {
+    "construire": "node outils/construire.mjs",
+    "tests": "node --test --test-concurrency=8 \"tests/**/*.test.mjs\"",
+    "tests:regles": "node --test --test-concurrency=8 \"tests/unitaires/*.test.mjs\"",
+    "tests:navigateur": "node --test --test-concurrency=6 \"tests/navigateur/*.test.mjs\"",
+    "equilibre": "node outils/equilibre.mjs",
+    "parties": "node outils/parties.mjs",
+    "carte": "node outils/carte/carte.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "puppeteer-core": "^26.3.0",
+    "three": "^0.188.0"
+  }
+}
