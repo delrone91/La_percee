@@ -1,0 +1,135 @@
+// Les soldats à l'écran : modèles animés par la carte graphique, socles à la craie, épingles rouges.
+
+import * as THREE from 'three';
+import { geometrie } from './ressources.js';
+import { cuireAnimations, outil } from './animations.js';
+import { Pantin, lirePose } from './pantin.js';
+import { LARGEUR, HAUTEUR } from '../commun/terrain.js';
+import { borner } from '../commun/alea.js';
+import { POSE } from '../commun/regles.js';
+
+export const TAILLE = 1.34;               // un peu plus grands que nature : on les lit de loin
+const GESTE = { [POSE.debout]: 'debout', [POSE.marche]: 'marche', [POSE.course]: 'course', [POSE.accroupi]: 'accroupi', [POSE.furtif]: 'furtif', [POSE.vise]: 'vise', [POSE.viseBas]: 'viseBas', [POSE.creuse]: 'creuse', [POSE.melee]: 'melee', [POSE.genou]: 'genou' };
+const FONDU = 0.22;
+
+const ENTETE = /* glsl */`
+attribute vec2 os; attribute vec2 poids; attribute vec4 aAnim; uniform highp sampler2D uOs; vec4 l0,l1,l2;
+void ligneOs(float o, float r, float w){ int x=int(o+.5)*3, y=int(r+.5); l0+=texelFetch(uOs,ivec2(x,y),0)*w; l1+=texelFetch(uOs,ivec2(x+1,y),0)*w; l2+=texelFetch(uOs,ivec2(x+2,y),0)*w; }
+void calculerOs(){ l0=l1=l2=vec4(0.); float a=aAnim.z, b=1.-a; ligneOs(os.x,aAnim.x,poids.x*b); ligneOs(os.y,aAnim.x,poids.y*b); if(a>.001){ ligneOs(os.x,aAnim.y,poids.x*a); ligneOs(os.y,aAnim.y,poids.y*a); } }
+`;
+
+function animer(m, uOs, cle) {
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uOs = uOs;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vChoix;\n' + ENTETE).replace('void main() {', 'void main() {\n calculerOs();')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = vec3(dot(l0.xyz,objectNormal),dot(l1.xyz,objectNormal),dot(l2.xyz,objectNormal));')
+      .replace('#include <begin_vertex>', 'vChoix = aAnim.w; vec4 p4 = vec4(position,1.); vec3 transformed = vec3(dot(l0,p4),dot(l1,p4),dot(l2,p4));');
+    // Un soldat choisi s'éclaire en bleu, surtout sur ses contours : on le repère même dans une tranchée.
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vChoix;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vChoix > .01) { float contour = 1. - abs(dot(normal, normalize(vViewPosition))); totalEmissiveRadiance += vec3(.035, .20, .85) * vChoix * (.05 + .75 * contour * contour * contour); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.12, .34, .80), vChoix * .12); }');
+  };
+  m.customProgramCacheKey = () => cle; return m;
+}
+
+export class Soldats {
+  constructor(parCamp, T, M, qualite) {
+    const n = this.n = parCamp * 2; this.parCamp = parCamp; this.groupe = new THREE.Group();
+    this.anim = cuireAnimations(n); this.pantins = new Map(); this.tombes = new Array(n).fill(null); this.maxPantins = { 'Légère': 12, Normale: 32, Belle: 60 }[qualite] || 32; const uOs = { value: this.anim.texture }; this.lods = [];
+    const loin = { 'Légère': [14, 48], Normale: [30, 95], Belle: [52, 150] }[qualite] || [30, 95]; this.seuils = loin;
+    ['poilu', 'allemand'].forEach((nom, c) => {
+      const mat = animer(new THREE.MeshStandardMaterial({ map: T[nom], normalMap: T[nom + '_n'], roughnessMap: T[nom + '_arm'], aoMap: null, roughness: 1, metalness: 0, color: c ? new THREE.Color(1.35, 1.36, 1.22) : new THREE.Color(0.90, 0.98, 1.10) }), uOs, 'soldat');
+      const ombre = animer(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), uOs, 'soldatOmbre');
+      this.lods.push(M[nom].niveaux.map((d) => {
+        const g = geometrie(d); g.clearGroups(); const a = new THREE.InstancedBufferAttribute(new Float32Array(parCamp * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aAnim', a);
+        const m = new THREE.InstancedMesh(g, mat, parCamp); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.customDepthMaterial = ombre; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; this.groupe.add(m); return m;
+      }));
+    });
+    // État affiché de chaque soldat.
+    const f = () => new Float32Array(n);
+    this.x = f(); this.y = f(); this.h = f(); this.cap = f(); this.vx = f(); this.temps = f(); this.mele = f().fill(1); this.recul = f().fill(9); this.chute = f().fill(-1);
+    this.geste = new Array(n).fill('debout'); this.avant = new Float32Array(n); this.visible = new Uint8Array(n); this.choisi = new Uint8Array(n); this.surligne = new Uint8Array(n);
+    for (let i = 0; i < n; i++) this.temps[i] = (i * 0.7391) % 4;
+    this.#socles(); this.#epingles(T); this.#pelles(T, M);
+    this.q = new THREE.Quaternion(); this.m = new THREE.Matrix4(); this.p = new THREE.Vector3(); this.e = new THREE.Vector3(); this.haut = new THREE.Vector3(0, 1, 0); this.ici = new THREE.Vector3();
+  }
+
+  #socles() {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.translate(64, 64);
+    // Disque de craie : plein au bord, plus léger au centre, un peu irrégulier.
+    const d = g.createRadialGradient(0, 0, 20, 0, 0, 58); d.addColorStop(0, 'rgba(255,255,255,.50)'); d.addColorStop(0.70, 'rgba(255,255,255,.66)'); d.addColorStop(0.80, 'rgba(255,255,255,1)'); d.addColorStop(0.94, 'rgba(255,255,255,.95)'); d.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = d; g.beginPath(); for (let i = 0; i <= 60; i++) { const a = i / 60 * Math.PI * 2, r = 58 + Math.sin(a * 5) * 1.6 + Math.sin(a * 11 + 1) * 1.1; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.fill();
+    g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 900; i++) { const a = i * 2.4, r = Math.sqrt((i * 0.618) % 1) * 60; g.fillStyle = `rgba(0,0,0,${0.10 + (i % 7) * 0.05})`; g.fillRect(Math.cos(a) * r, Math.sin(a) * r, 1.6, 1.6); }
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
+    const geo = new THREE.CircleGeometry(0.98, 24); geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, toneMapped: false });
+    this.socles = new THREE.InstancedMesh(geo, mat, this.n); this.socles.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.socles.frustumCulled = false; this.socles.renderOrder = 2; this.socles.setColorAt(0, new THREE.Color()); this.groupe.add(this.socles);
+  }
+
+  #epingles() {
+    const tige = new THREE.CylinderGeometry(0.045, 0.03, 2.6, 6); tige.translate(0, 1.3, 0); const boule = new THREE.SphereGeometry(0.42, 16, 12); boule.translate(0, 2.85, 0);
+    this.boules = new THREE.InstancedMesh(boule, new THREE.MeshStandardMaterial({ color: 0xd8261a, roughness: 0.28, emissive: 0x7a0f08, emissiveIntensity: 0.55 }), this.parCamp);
+    this.tiges = new THREE.InstancedMesh(tige, new THREE.MeshStandardMaterial({ color: 0x3a3630, roughness: 0.5 }), this.parCamp);
+    for (const m of [this.boules, this.tiges]) { m.frustumCulled = false; m.castShadow = true; m.count = 0; this.groupe.add(m); }
+  }
+
+  #pelles(T, M) {
+    const g = geometrie(M.decor.pelle || M.decor.sac); g.deleteAttribute('color');
+    this.pelles = new THREE.InstancedMesh(g, g.userData.matieres.map((k) => new THREE.MeshStandardMaterial({ map: T[k], roughness: 0.7 })), this.parCamp); this.pelles.frustumCulled = false; this.pelles.castShadow = true; this.pelles.count = 0; this.groupe.add(this.pelles);
+  }
+
+  couleurs(ennemi, ennemiSombre) { this.cEnnemi = new THREE.Color(ennemi); this.boules.material.color.set(ennemi); this.boules.material.emissive.set(ennemiSombre); }
+
+  tirer(i) { this.recul[i] = 0; }
+
+  #changer(i, geste) {
+    if (this.geste[i] === geste) return;
+    this.avant[i] = this.anim.ligne(this.geste[i], this.temps[i]); this.geste[i] = geste; this.mele[i] = 0;
+    if (this.anim.clips[geste].unique) this.temps[i] = 0;
+  }
+
+  /** Un soldat affiché vient de mourir : son corps devient un pantin. dir : sens du coup sur le terrain (ou null),
+      souffle : force d'une explosion, 0 pour une balle. Trop de chutes à la fois : la chute toute faite suffit. */
+  tomber(i, terrain, dir = null, souffle = 0, vitesse = 0) {
+    if (!this.visible[i] || this.tombes[i] || this.pantins.size >= this.maxPantins) return false;
+    const e = this.#taille(i), cap = this.cap[i], r = { x: this.x[i], y: this.y[i], h: this.h[i], cap, sol: 0 }, a = Math.PI / 2 - cap, co = Math.cos(a), si = Math.sin(a); r.sol = terrain.sol(r.x, r.y);
+    const sol = (x, z) => (terrain.sol(borner(r.x + e * (co * x + si * z), 0, LARGEUR), borner(r.y + e * (co * z - si * x), 0, HAUTEUR)) - r.h) / e;
+    let coup = null; if (dir) { const l = Math.hypot(...dir) || 1, f = souffle ? 2.2 + 3.4 * souffle : 1.7 + Math.random() * 1.3, x = dir[0] / l * f, z = dir[1] / l * f; coup = { x: co * x - si * z, z: si * x + co * z, y: souffle ? 1.8 + 3.4 * souffle : 0.2, souffle: souffle > 0 }; }
+    const pose = lirePose(this.anim.texture.image.data, this.anim.ligne(this.geste[i], this.temps[i])); this.#changer(i, 'mort'); this.tombes[i] = r;
+    this.pantins.set(i, new Pantin(pose, sol, { elan: [0, 0, Math.min(4.5, vitesse) / e], coup })); this.#ranger(i); return true;
+  }
+  #ranger(i) { const l = this.anim.libre + i; this.pantins.get(i).ecrire(this.anim.texture.image.data, l * this.anim.texture.image.width * 4); this.anim.modifier(l); }
+  #taille(i) { return TAILLE * (0.97 + (i * 37 % 7) * 0.01); }
+
+  /** s : positions lissées et poses ; terrain : pour poser les pieds. */
+  avancer(s, terrain, camera, dt, moi) {
+    const nb = this.lods.map(() => [0, 0, 0]); let ns = 0, ne = 0, np = 0; const cam = camera.position, [d0, d1] = this.seuils, bleu = new THREE.Color(0x2f7bea), craie = new THREE.Color(0xe9e2d0), clair = new THREE.Color(0x9ccaff);
+    for (const [i, p] of this.pantins) { if (p.avancer(dt)) this.#ranger(i); if (p.fini) this.pantins.delete(i); }
+    for (let i = 0; i < this.n; i++) {
+      const vu = s.visible[i]; this.visible[i] = vu;
+      if (!vu) continue;
+      const c = i < this.parCamp ? 0 : 1, mort = s.mort[i], r = mort ? this.tombes[i] : null, x = r ? r.x : s.x[i], y = r ? r.y : s.y[i], h = r ? r.h + terrain.sol(x, y) - r.sol : terrain.sol(x, y), saut = Math.abs(h - this.h[i]);
+      this.h[i] = saut > 6 ? h : this.h[i] + (h - this.h[i]) * Math.min(1, dt * 14);
+      this.recul[i] += dt; this.mele[i] = Math.min(1, this.mele[i] + dt / FONDU);
+      const pose = s.pose[i]; let g = r ? 'mort' : mort ? (i % 2 ? 'mort' : 'mort2') : GESTE[pose] || 'debout';
+      if (!mort && this.recul[i] < 0.42 && (g === 'vise' || g === 'viseBas')) { g = g === 'vise' ? 'tir' : 'tirBas'; if (this.geste[i] === g && this.recul[i] < dt * 1.5) this.temps[i] = 0; }
+      this.#changer(i, g);
+      const v = s.vitesse[i], rythme = g === 'marche' ? v / 1.75 : g === 'course' ? v / 3.6 : g === 'furtif' ? v / 1.55 : 1; this.temps[i] += dt * Math.max(0.25, Math.min(1.8, rythme));
+      this.x[i] = x; this.y[i] = y; const cap = this.cap[i] = r ? r.cap : s.cap[i];
+      const d = Math.hypot(cam.x - x, cam.y - h, cam.z - y), l = d < d0 ? 0 : d < d1 ? 1 : 2, m = this.lods[c][l], k = nb[c][l]++;
+      this.q.setFromAxisAngle(this.haut, Math.PI / 2 - cap); this.p.set(x, this.h[i], y); this.e.setScalar(this.#taille(i)); this.m.compose(this.p, this.q, this.e); m.setMatrixAt(k, this.m);
+      const a = m.geometry.attributes.aAnim.array, fondu = this.mele[i] < 1 ? 1 - this.mele[i] : 0; a[k * 4] = r ? this.anim.libre + i : this.anim.ligne(g, this.temps[i]); a[k * 4 + 1] = this.avant[i]; a[k * 4 + 2] = fondu * fondu * (3 - 2 * fondu); a[k * 4 + 3] = mort || c !== moi || this.sansReperes ? 0 : this.choisi[i] ? 1 : this.surligne[i] ? 0.5 : 0;
+      if (mort) continue;
+      if (this.sansReperes && g !== 'creuse') continue;
+      if (g === 'creuse' && c < 2) {                     // la pelle suit les mains
+        const o = outil(this.temps[i] / 1.7 % 1), inv = this.ici.copy(o.dir).negate(), q2 = new THREE.Quaternion().setFromUnitVectors(this.haut, inv); if (np < this.parCamp) this.pelles.setMatrixAt(np++, new THREE.Matrix4().multiplyMatrices(this.m, new THREE.Matrix4().compose(o.haut, q2, new THREE.Vector3(0.82, 0.82, 0.82))));
+      }
+      if (this.sansReperes) continue;
+      const e = 0.7, nx = (terrain.sol(x - e, y) - terrain.sol(x + e, y)) / (2 * e), nz = (terrain.sol(x, y - e) - terrain.sol(x, y + e)) / (2 * e);
+      this.ici.set(Math.max(-0.6, Math.min(0.6, nx)), 1, Math.max(-0.6, Math.min(0.6, nz))).normalize(); this.q.setFromUnitVectors(this.haut, this.ici); this.p.y = this.h[i] + 0.09; const amie = c === moi, sel = amie && this.choisi[i]; this.e.setScalar(sel ? 1.12 : amie ? 0.74 : 0.95); this.m.compose(this.p, this.q, this.e); this.socles.setMatrixAt(ns, this.m); this.socles.setColorAt(ns++, amie ? (sel ? bleu : this.surligne[i] ? clair : craie) : this.cEnnemi);
+      if (!amie && ne < this.parCamp) { const t = Math.max(0, Math.min(1, (d - 34) / 26)); if (t > 0.02) { this.q.identity(); this.p.y = this.h[i] + 1.9; this.e.setScalar(t * Math.min(2.1, 0.75 + d / 130)); this.m.compose(this.p, this.q, this.e); this.boules.setMatrixAt(ne, this.m); this.tiges.setMatrixAt(ne++, this.m); } }
+    }
+    this.lods.forEach((l, c) => l.forEach((m, k) => { m.count = nb[c][k]; if (m.count) { m.instanceMatrix.needsUpdate = true; m.geometry.attributes.aAnim.needsUpdate = true; } }));
+    this.socles.count = ns; this.socles.instanceMatrix.needsUpdate = true; this.socles.instanceColor.needsUpdate = true;
+    for (const m of [this.boules, this.tiges]) { m.count = ne; m.instanceMatrix.needsUpdate = true; }
+    this.pelles.count = np; this.pelles.instanceMatrix.needsUpdate = true;
+  }
+}

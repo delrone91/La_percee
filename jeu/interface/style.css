@@ -1,0 +1,84 @@
+/* La Percée : ce qui n'est pas en 3D. Étiquettes, tracés à la craie, boutons de la bataille. */
+
+@font-face { font-family: 'Goudy Bookletter 1911'; src: url('../polices/goudy-bookletter-1911.woff2') format('woff2'); font-weight: 400; font-display: block; }
+@font-face { font-family: 'Libre Franklin'; src: url('../polices/libre-franklin.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
+
+:root {
+  --titre: 'Goudy Bookletter 1911', 'Goudy Old Style', serif; --texte: 'Libre Franklin', sans-serif;
+  --encre: #1b150d; --etiquette: #cdb78f;
+  --bleu: #2467c4; --bleu-etiquette: #123f7d; --bleu-clair: #9ccaff;       /* ce qui est choisi, ce qui est à toi */
+  --ennemi-texte: #6d0f07; --ennemi: #c5281b;
+  --plus: 0px;                                                             /* réglage « Taille du texte » */
+}
+:root[data-camps='jaune'] { --ennemi-texte: #6b4a00; --ennemi: #e0a100; }
+:root[data-texte='grand'] { --plus: 3px; }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #14110c; color: var(--encre); font-family: var(--texte); }
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+[hidden] { display: none !important; }
+.cache-visuel { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+#jeu, #terrain { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; }
+
+/* Zones sensibles des menus : invisibles, posées sur la pierre. Le dessin est dans le mur. */
+#zones { position: fixed; inset: 0; pointer-events: none; }
+.zone { position: absolute; left: 0; top: 0; margin: 0; pointer-events: auto; background: none; opacity: 1; }
+.zone.z-objet { cursor: default; }
+.zone.z-curseur { appearance: none; opacity: 0; cursor: grab; }
+.zone.z-curseur:active { cursor: grabbing; }
+.zone.z-curseur::-webkit-slider-thumb { width: 30px; height: 40px; }
+.zone:focus-visible { outline: 3px solid var(--bleu-clair); outline-offset: 2px; opacity: 1; border-radius: 6px; }
+.zone.z-curseur:focus-visible { opacity: 0.35; }
+.zone.z-intro { position: fixed; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
+.zone.z-intro:focus-visible { outline: none; }
+#invite { position: fixed; left: 50%; bottom: 7vh; transform: translateX(-50%); font-size: clamp(20px, 2.2vmin + 8px, 30px); animation: battre 2.2s ease-in-out infinite; pointer-events: none; }
+@keyframes battre { 50% { opacity: .55; } }
+
+/* Bords assombris : le regard va au centre du mur. */
+#foyer-voile { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 46%, transparent 52%, rgba(16, 10, 4, .46) 100%); }
+
+/* Le cadre de bataille : sa taille en points s'adapte à la fenêtre (src/interface/cadre.js). */
+#cadre { position: fixed; left: 0; top: 0; width: 1440px; height: 810px; transform-origin: 0 0; pointer-events: none; }
+#cadre button { pointer-events: auto; }
+#craie { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: var(--bleu-clair); stroke-linecap: round; stroke-linejoin: round; }
+#craie .ombre { stroke: #0b1a30; stroke-opacity: .45; }
+/* Points d'attache des tranchées existantes. */
+#craie .attache-bord { stroke: #cfe4ff; stroke-width: 15; stroke-opacity: .85; }
+#craie .attache { stroke: #0d1626; stroke-width: 10; }
+#craie .attache-vive { stroke: var(--bleu-clair); stroke-width: 18; }
+
+.etiquette { position: absolute; white-space: nowrap; background: var(--etiquette); color: var(--encre); box-shadow: 1px 2px 5px rgba(0, 0, 0, .38); padding: 3px 10px 5px; font-family: var(--titre); font-size: calc(21px + var(--plus)); line-height: 1.15; }
+.etiquette.choisie { color: var(--bleu-etiquette); }
+.etiquette.adverse { color: var(--ennemi-texte); }
+.etiquette.lieu { font-size: calc(17px + var(--plus)); padding: 1px 8px 3px; opacity: .92; }
+#etiquettes > * { left: 0; top: 0; will-change: transform; }
+.bouton { padding: 4px 14px 7px; font-size: 25px; transition: transform .12s, background .12s; }
+.bouton:hover, .numero:hover { transform: translateY(-2px); background: #dfcaa2; }
+.bouton.principal { background: var(--bleu); color: #fff; }
+.bouton.principal:hover { background: #2f7bea; }
+#quitter { right: 24px; bottom: 20px; padding: 4px 12px 6px; font-size: 20px; }
+#interface button:focus-visible { outline: 3px solid var(--bleu-clair); outline-offset: 3px; }
+
+.numero { position: absolute; width: 32px; height: 32px; border-radius: 16px; background: var(--etiquette); color: #1f1b15; text-align: center; box-shadow: 1px 2px 4px rgba(0, 0, 0, .4); font-family: var(--titre); font-size: 24px; line-height: 31px; }
+.numero.choisi, .numero.choisi:hover { background: var(--bleu); color: #fff; }
+#groupes { position: absolute; left: 24px; bottom: 20px; display: flex; gap: 8px; }
+#groupes .numero { position: relative; }
+
+#alerte { left: 50%; top: 26px; transform: translateX(-50%); }
+.etroit #alerte { top: 122px; }
+/* Le bas de l'écran pendant qu'on dessine une tranchée, ou qu'on en a choisi une. */
+.barre { position: absolute; left: 0; right: 0; bottom: 72px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; }
+.barre[hidden], .barre [hidden] { display: none; }
+.barre > * { position: relative; }
+
+/* La roue : les outils sont en 3D, voici leurs noms et leurs zones sensibles. */
+.outil { position: absolute; width: 124px; height: 124px; border-radius: 62px; outline: none; }
+.outil span { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); white-space: nowrap; padding: 1px 9px 4px; font-family: var(--titre); font-size: calc(22px + var(--plus)); line-height: 1.1; color: #fff4dc; text-shadow: 0 1px 2px #000, 0 0 7px rgba(0, 0, 0, .95), 0 0 14px rgba(0, 0, 0, .7); }
+.outil[aria-pressed='true'] span { background: var(--etiquette); color: var(--bleu-etiquette); text-shadow: none; }
+
+/* La poussière, entre le mur et la bataille. */
+#voile { position: fixed; inset: 0; opacity: 0; pointer-events: none; background: radial-gradient(circle at 50% 45%, #cfc4ad, #9c8f76 60%, #6d624e); }
+#chargement { position: fixed; inset: 0; display: grid; place-content: center; gap: 14px; padding: 24px; text-align: center; background: radial-gradient(circle at 50% 40%, #3a3225, #14110c 75%); color: #d9c9a4; }
+#chargement .nom { font-family: var(--titre); font-size: clamp(34px, 6vmin, 72px); line-height: 1.1; }
+#chargement .petit { font-size: 17px; font-weight: 500; opacity: .8; }
