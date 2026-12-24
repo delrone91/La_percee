@@ -9,7 +9,7 @@ import { Fenetre } from './fenetre.js';
 import { reglages, regler, preparation, preparer } from '../interface/reglages.js';
 import { borner } from '../commun/alea.js';
 
-const $ = (id) => document.getElementById(id), PREPA = ['soldats', 'ia', 'duree'];
+const $ = (id) => document.getElementById(id), PREPA = ['soldats', 'ia'];
 const adouci = (t) => 1 - (1 - t) ** 3;
 
 export class Menu {
@@ -42,7 +42,7 @@ export class Menu {
   #zones() {
     const s = this.mur.sections.get(this.nom), z = $('zones'); z.innerHTML = ''; this.zones = []; if (!s) return; if (this.intro) return this.#zoneIntro(z);
     for (const o of s.page.zones) {
-      let e; if (o.type === 'curseur') { e = document.createElement('input'); e.type = 'range'; e.min = 0; e.max = 10; e.value = this.valeur(o.id); e.addEventListener('input', () => { regler(o.id, Number(e.value)); this.graver(); this.son.volumes(); this.son.cran(o.id); }); }
+      let e; if (o.type === 'curseur') { e = document.createElement('input'); e.type = 'range'; e.min = 0; e.max = 10; e.value = this.valeur(o.id); e.addEventListener('input', () => { regler(o.id, Number(e.value)); this.graver(); this.son.volumes(); this.son.cran(o.id); }); this.#bille(e, o); }
       else if (o.type === 'objet') e = document.createElement('div'); else { e = document.createElement('button'); e.type = 'button'; }
       e.className = 'zone z-' + o.type; e.dataset.zone = o.id; e.setAttribute('aria-label', o.nom); if (o.type === 'objet') e.setAttribute('role', 'img'); if (o.type === 'choix') e.setAttribute('aria-pressed', String(this.valeur(o.groupe) === o.valeur));
       const entrer = () => this.#survoler(o), sortir = () => this.#survoler(null, o); e.addEventListener('pointerenter', entrer); e.addEventListener('focus', entrer); e.addEventListener('pointerleave', sortir); e.addEventListener('blur', sortir);
@@ -50,6 +50,13 @@ export class Menu {
       z.append(e); this.zones.push([o, e]);
     }
     const h = document.createElement('h1'); h.className = 'cache-visuel'; h.textContent = TITRES[this.nom]; z.prepend(h); this.#caler();
+  }
+
+  /** La bille de laiton d'un curseur tinte quand la souris la touche. La barre, elle, reste muette. */
+  #bille(e, o) {
+    let dessus = false; const touche = (q) => { const r = e.getBoundingClientRect(), k = r.width / o.l, x = r.left + (15 + (o.l - 30) * Number(e.value) / 10) * k; return Math.hypot(q.clientX - x, q.clientY - (r.top + r.height / 2)) < 19 * k; };
+    e.addEventListener('pointermove', (q) => { const t = touche(q); if (t && !dessus && !q.buttons) this.son.survol('laiton'); dessus = t || q.buttons > 0; });
+    e.addEventListener('input', () => { dessus = true; }); e.addEventListener('pointerleave', () => { dessus = false; });      // la bille vient sous la souris : son cran suffit
   }
 
   /** Un réglage a changé : on regrave et on met les boutons à jour. */
@@ -94,7 +101,7 @@ export class Menu {
   /** On traverse le trou pour rejoindre la bataille. */
   lancer() {
     if (this.enVol) return; this.enVol = true; $('zones').innerHTML = ''; this.zones = []; this.son.lancer(); const s = this.#section('accueil'), [x, y] = this.impact(s), M = this.mur; this.nom = 'accueil'; this.cadrer(); Object.assign(M.vise, { x: s.ox, y: s.oy }); M.avanceX = x - s.ox; M.avanceY = y - s.oy; this.graver('accueil');
-    this.#animer(0.75, () => {}).then(() => this.#animer(1.35, (t) => { const u = t * t * (3 - 2 * t); M.avance = u * 1.02; this.proche = u; $('voile').style.opacity = borner((t - 0.62) / 0.34, 0, 1); })).then(() => { const p = { soldats: Number(preparation.soldats), duree: parseInt(preparation.duree), ia: IA[preparation.ia][0] }; return this.surLancer(p); }).then(() => { M.avance = 0; M.avanceX = M.avanceY = 0; this.proche = 0; this.enVol = false; });
+    this.#animer(0.75, () => {}).then(() => this.#animer(1.35, (t) => { const u = t * t * (3 - 2 * t); M.avance = u * 1.02; this.proche = u; $('voile').style.opacity = borner((t - 0.62) / 0.34, 0, 1); })).then(() => { const p = { soldats: Number(preparation.soldats), ia: IA[preparation.ia][0] }; return this.surLancer(p); }).then(() => { M.avance = 0; M.avanceX = M.avanceY = 0; this.proche = 0; this.enVol = false; });
   }
 
   // --- image par image ----------------------------------------------------------------------------------------

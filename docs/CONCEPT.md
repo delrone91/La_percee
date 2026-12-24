@@ -16,7 +16,7 @@ Deux commandants s’affrontent en temps réel, chacun derrière sa ligne de tra
 | Tranchées | Petit réseau de départ, que chaque joueur prolonge comme il veut |
 | Troupes | 100 par camp au début, sans renforts. Nombre à ajuster ensuite, jusqu’à 1000 |
 | Contrôle | N’importe quel nombre de soldats, de 1 à tous, avec les mêmes ordres |
-| Durée | 15 à 20 minutes, à ajuster après les premiers tests |
+| Durée | Environ 20 minutes, sans limite de temps |
 | Style | Pierre calcaire taillée, outils d’époque, craie bleue pour toi et rouge pour l’ennemi |
 
 ## Déroulement d’une partie
@@ -118,4 +118,4 @@ Artillerie, fumigènes, mines, renforts et jeu en ligne viennent ensuite, une fo
 - [x] **Nombre** : 100 par camp pour commencer, à ajuster selon les tests.
 - [x] **Hors ligne** : oui, le jeu est d’abord un jeu solo contre l’IA.
 - [ ] **Plateforme** : navigateur ou jeu à télécharger ? Proposition : navigateur avec Three.js, puis une version à télécharger tirée du même code. Rust seulement si le calcul de la bataille devient trop lent.
-- [ ] **Fin du temps** : que se passe-t-il à 20 minutes si personne n’a pris le poste ennemi ? Proposition : celui qui tient le plus de terrain gagne.
+- [x] **Fin du temps** : pas de limite. Les 20 minutes sont une estimation ; on se bat jusqu’à la prise d’un poste ou au dernier homme.

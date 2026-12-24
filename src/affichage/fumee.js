@@ -8,7 +8,7 @@ import { borner, creerAlea } from '../commun/alea.js';
 import { VOILE } from './ressources.js';
 import { SOLEIL } from './moteur.js';
 
-const MARGE = 420, EPAISSEUR = 11, PAS = { 'Légère': 16, Normale: 30, Belle: 44 };
+const MARGE = 420, LOIN = 5, EPAISSEUR = 11, PAS = { 'Légère': 16, Normale: 30, Belle: 44 };
 
 /** Des volutes en 3D qui se répètent sans raccord : des boules de coton à plusieurs échelles. */
 let volutes = null;
@@ -26,23 +26,30 @@ function creerVolutes() {
   const t = volutes = new THREE.Data3DTexture(d, n, n, n); t.format = THREE.RGFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t;
 }
 
+let collines = null;
 /** Le relief, pour que la fumée épouse les bosses et s'arrête au sol. */
 function creerRelief(terrain) {
   const { nx, ny, base } = terrain, d = new Uint16Array(nx * ny); let bas = Infinity, haut = -Infinity; for (let i = 0; i < d.length; i++) { d[i] = THREE.DataUtils.toHalfFloat(base[i]); bas = Math.min(bas, base[i]); haut = Math.max(haut, base[i]); }
-  const t = new THREE.DataTexture(d, nx, ny, THREE.RedFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 2; t.needsUpdate = true; return { t, bas, haut, taille: new THREE.Vector2(nx, ny) };
+  // Autour du secteur, une seconde image, plus grossière : les collines.
+  if (!collines) { const l = Math.ceil((LARGEUR + 2 * MARGE) / LOIN) + 1, h = Math.ceil((HAUTEUR + 2 * MARGE) / LOIN) + 1, e = new Uint16Array(l * h); let m = -Infinity; for (let j = 0; j < h; j++) for (let i = 0; i < l; i++) { const v = terrain.alentour(i * LOIN - MARGE, j * LOIN - MARGE); e[j * l + i] = THREE.DataUtils.toHalfFloat(v); m = Math.max(m, v); } collines = { d: e, l, h, haut: m }; }
+  const image = (q, l, h) => { const t = new THREE.DataTexture(q, l, h, THREE.RedFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 2; t.needsUpdate = true; return t; };
+  return { t: image(d, nx, ny), loin: image(collines.d, collines.l, collines.h), bas: bas - 6, haut: Math.max(haut, collines.haut), taille: new THREE.Vector2(nx, ny), tailleLoin: new THREE.Vector2(collines.l, collines.h) };
 }
 
 export class Fumee {
   constructor(terrain, qualite) {
-    const r = creerRelief(terrain), y0 = r.bas - 2, y1 = r.haut + EPAISSEUR, g = new THREE.BoxGeometry(LARGEUR + 2 * MARGE, y1 - y0, HAUTEUR + 2 * MARGE); g.translate(LARGEUR / 2, (y0 + y1) / 2, HAUTEUR / 2); this.relief = r.t; this.temps = { value: 0 };
+    const r = creerRelief(terrain), y0 = r.bas - 2, y1 = r.haut + EPAISSEUR, g = new THREE.BoxGeometry(LARGEUR + 2 * MARGE, y1 - y0, HAUTEUR + 2 * MARGE); g.translate(LARGEUR / 2, (y0 + y1) / 2, HAUTEUR / 2); this.relief = r.t; this.loin = r.loin; this.temps = { value: 0 };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.BackSide, defines: { PAS: PAS[qualite] || PAS.Normale, ...(qualite === 'Légère' ? {} : { OMBRES: 1 }) },
-      uniforms: { ...VOILE, uVolutes: { value: creerVolutes() }, uRelief: { value: r.t }, uReliefT: { value: r.taille }, uTemps: this.temps, uSoleil: { value: SOLEIL }, uBornes: { value: new THREE.Vector2(y0, y1) } },
+      uniforms: { ...VOILE, uVolutes: { value: creerVolutes() }, uRelief: { value: r.t }, uReliefT: { value: r.taille }, uLoin: { value: r.loin }, uLoinT: { value: r.tailleLoin }, uTemps: this.temps, uSoleil: { value: SOLEIL }, uBornes: { value: new THREE.Vector2(y0, y1) } },
       vertexShader: 'varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
       fragmentShader: /* glsl */`
-        varying vec3 vP; uniform highp sampler3D uVolutes; uniform sampler2D uVue, uVueAvant, uRelief; uniform vec2 uTaille, uReliefT, uBornes; uniform vec3 uSoleil; uniform float uVueMele, uTemps; uniform mat4 projectionMatrix;
+        varying vec3 vP; uniform highp sampler3D uVolutes; uniform sampler2D uVue, uVueAvant, uRelief, uLoin; uniform vec2 uTaille, uReliefT, uLoinT, uBornes; uniform vec3 uSoleil; uniform float uVueMele, uTemps; uniform mat4 projectionMatrix;
         const float E = ${EPAISSEUR.toFixed(1)};
-        float sol(vec2 p){ return textureLod(uRelief,(clamp(p,vec2(0.),uReliefT-1.)+.5)/uReliefT,0.).r; }
+        float sol(vec2 p){
+          vec2 h=max(max(-p,p-uTaille),0.); float d=max(h.x,h.y), pres=textureLod(uRelief,(clamp(p,vec2(0.),uReliefT-1.)+.5)/uReliefT,0.).r; if(d<=0.) return pres;
+          return mix(pres,textureLod(uLoin,((p+420.)/5.+.5)/uLoinT,0.).r,smoothstep(0.,6.,d));
+        }
         // Ce qui est caché : 0 là où on voit, 1 dans l'inconnu et hors du secteur.
         float cache(vec2 p){ vec2 u=p/uTaille, h=max(max(-p,p-uTaille),0.); return 1.-mix(textureLod(uVueAvant,u,0.).r,textureLod(uVue,u,0.).r,uVueMele)*(1.-smoothstep(2.,32.,length(h))); }
         // Densité à une hauteur donnée (0 au sol, 1 au sommet) : pleine en bas, déchirée en haut.
@@ -52,13 +59,13 @@ export class Fumee {
         }
         void main(){
           vec3 o=cameraPosition, r=normalize(vP-o); float loin=length(vP-o), t=0.; if(o.y>uBornes.y) t=(uBornes.y-o.y)/min(r.y,-1e-4); if(t>=loin) discard;
-          float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))), a=0., tz=-1., mince=E/float(PAS)*2.1; vec3 somme=vec3(0.); bool premier=true;
+          float grain=.15+.7*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))), a=0., tz=-1., mince=E/float(PAS)*2.1; vec3 somme=vec3(0.); bool premier=true, sol0=false;
           for(int i=0;i<PAS*2;i++){
-            vec3 p=o+r*t; float h=p.y-sol(p.xz); if(h<0.||t>loin||a>.985) break;
-            if(h>E){ t+=max(mince,(h-E)*.72/max(.25,-r.y+.35)); continue; }                       // au-dessus de la couche : on descend vite
-            float pas=mince*clamp(1./max(.16,abs(r.y)),1.,3.4)*(1.+t*.0035); if(premier){ premier=false; t+=pas*grain; continue; }
+            vec3 p=o+r*t; float h=p.y-sol(p.xz); if(h<0.){ sol0=true; break; } if(t>loin||a>.985) break;
+            if(h>E){ t+=max(mince*(1.+t*.035),(h-E)*.72/max(.25,-r.y+.35)); continue; }                       // au-dessus de la couche : on descend vite
+            float pas=mince*clamp(1./max(.16,abs(r.y)),1.,3.4)*(1.+t*.0035+max(0.,t-140.)*.02); if(premier){ premier=false; t+=pas*grain; continue; }
             float c=cache(p.xz); if(c<.05){ t+=pas*1.5; continue; }
-            float hr=h/E, d=densite(p,hr,c);
+            float hr=h/E, lointain=smoothstep(110.,240.,t), d=mix(densite(p,hr,c),.85*c*smoothstep(1.,.35,hr),lointain);      // au loin, un voile uni au lieu de volutes trop fines pour l'écran
             if(d>.01){
               #ifdef OMBRES
                 vec3 q=p+uSoleil*3.2; float ombre=exp(-2.1*densite(q,clamp((q.y-sol(q.xz))/E,0.,1.),c));
@@ -68,10 +75,14 @@ export class Fumee {
               // Lumière du ciel par le haut, soleil doré à travers les volutes, liseré vers le soleil.
               float dos=pow(max(dot(r,uSoleil),0.),5.); vec3 k=mix(vec3(.036,.035,.035),vec3(.088,.086,.085),hr)+vec3(.205,.182,.152)*ombre*(.42+.58*hr)*(1.+dos*1.4);
               k=mix(k,vec3(.135,.130,.123),1.-exp(-t*.0022));                                       // au loin, elle se fond dans la brume
-              float al=1.-exp(-d*pas*.62); somme+=(1.-a)*al*k; a+=(1.-a)*al; if(tz<0.&&a>.35) tz=t;
+              float al=1.-exp(-d*pas*mix(.62,.09,lointain)); float neuf=(1.-a)*al; somme+=neuf*k; if(tz<0.&&a+neuf>.35) tz=t-pas*(1.-(.35-a)/max(neuf,1e-4)); a+=neuf;      // l'endroit exact, pas l'étape : sinon on voit des hachures
             }
             t+=pas;
           }
+          // Au loin, ce qui reste à découvert (une crête, un creux) est fermé par le voile : l'horizon reste net.
+          float ferme=(1.-a)*smoothstep(130.,230.,t)*(sol0||t<loin?1.:0.)*cache((o+r*min(t,loin)).xz); if(ferme>0.){ somme+=ferme*vec3(.118,.114,.108); a+=ferme; if(tz<0.) tz=t*.96; }
+          // Chaque carré de 2 x 2 pixels partage sa valeur : le grain se voit deux fois moins.
+          vec4 q4=vec4(somme,a); vec2 cote=1.-2.*mod(floor(gl_FragCoord.xy),2.); q4+=.5*dFdx(q4)*cote.x; q4+=.5*dFdy(q4)*cote.y; somme=max(q4.rgb,0.); a=clamp(q4.a,0.,1.);
           if(a<.004) discard; vec3 z=o+r*(tz<0.?t-.6:tz); vec4 e=projectionMatrix*viewMatrix*vec4(z,1.); gl_FragDepth=clamp(e.z/e.w*.5+.5,0.,1.);      // ce qui est devant la fumée reste devant
           gl_FragColor=vec4(somme/a,a);
           #include <tonemapping_fragment>

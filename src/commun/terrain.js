@@ -100,7 +100,7 @@ export class Terrain {
     const grand = { x: C.GRAND_CRATERE.x * E, y: C.GRAND_CRATERE.y * E, r: C.GRAND_CRATERE.r * E, p: 3.6 };
     const ferme = { x: C.FERME.x * E, y: C.FERME.y * E };
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      let h = (relief(i / 62, j / 62, 3, 11) - 0.5) * 4.6 + (relief(i / 14, j / 14, 3, 23) - 0.5) * 0.9 + (bruit(i / 3.1, j / 3.1, 5) - 0.5) * 0.16;
+      let h = ondulations(i, j);
       const d = Math.hypot((i - crete.x) / 1.12, j - crete.y) / crete.r;
       h += C.CRETE.hauteur * Math.exp(-d * d * 1.15) * (0.92 + 0.16 * relief(i / 9, j / 9, 2, 41));
       base[j * nx + i] = h;
@@ -249,9 +249,16 @@ export class Terrain {
     const c = this.profondeur(x, y), t = this.#lire(this.talus, this.fx, this.fy, x / PAS_FIN, y / PAS_FIN);
     return this.hauteur(x, y) - c + t * (1 - Math.min(1, c * 2));
   }
+  /** Le paysage autour du secteur : il part exactement du bord, puis s'élève en collines. Seulement pour l'affichage. */
+  alentour(x, y) {
+    const a = borner(x, 0, LARGEUR), b = borner(y, 0, HAUTEUR), d = Math.hypot(x - a, y - b); if (d <= 0) return this.sol(a, b);
+    return ondulations(x, y) + (this.sol(a, b) - ondulations(a, b)) * Math.exp(-d / 20) + (relief(x / 60 + 9, y / 60 + 9, 3, 4) - 0.4) * 24 * lisse(8, 170, d);
+  }
   /** Protection, de 0 (à découvert) à 1 (au fond d'une tranchée). */
   abri(x, y) { return Math.max(Math.min(1, this.profondeur(x, y) / 1.4), this.couvert[this.case(x, y)]); }
 }
 
+/** Les ondulations du sol, partout les mêmes : dans le secteur et autour. */
+const ondulations = (x, y) => (relief(x / 62, y / 62, 3, 11) - 0.5) * 4.6 + (relief(x / 14, y / 14, 3, 23) - 0.5) * 0.9 + (bruit(x / 3.1, y / 3.1, 5) - 0.5) * 0.16;
 const milieu = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 const union = (a, b) => (a ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] : b);

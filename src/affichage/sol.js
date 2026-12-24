@@ -119,7 +119,9 @@ export class Sol {
         // Chaque zone pioche un autre morceau de la photo : la répétition ne se voit pas.
         vec3 varie(sampler2D t, vec2 p, float e){ float l=bruitV(p*.21+3.)*8.; float i=floor(l), f=fract(l); vec2 a=sin(vec2(3.,7.)*(i+1.)), b=sin(vec2(3.,7.)*(i+2.)); vec2 u=p/e, dx=dFdx(u), dy=dFdy(u); vec3 A=textureGrad(t,u+a,dx,dy).rgb, B=textureGrad(t,u+b,dx,dy).rgb; return mix(A,B,smoothstep(.25,.75,f-.12*dot(A-B,vec3(1.)))); }
       `).replace('#include <map_fragment>', `
-        vec2 p = vMonde.xz; vec4 c = texture2D(uCarte, (p+.5)/uTaille); float pente = 1. - vNormaleMonde.y;
+        vec2 p = vMonde.xz; vec4 c = texture2D(uCarte, (p+.5)/uTaille);
+        // Hors du secteur, la carte ne dit plus rien : l'herbe pousse au hasard au lieu de s'étirer en bandes.
+        c = mix(c, vec4(smoothstep(.46,.70,bruitV(p*.047+31.)*.7+bruitV(p*.13+9.)*.3), smoothstep(.62,.9,bruitV(p*.17+5.))*.35, .89, 0.), smoothstep(0.,9.,length(max(max(-p,p-uTaille),0.)))); float pente = 1. - vNormaleMonde.y;
         float grand = bruitV(p*.045)*.6+bruitV(p*.16)*.4, paroi = smoothstep(.34,.58,pente), retournee = c.a;
         vec2 mur = abs(vNormaleMonde.x) > abs(vNormaleMonde.z) ? vMonde.zy : vMonde.xy;
         vec3 boue = varie(uBoue,p,5.0), terre = varie(uTerre,p,3.6), nb = varie(uBoueN,p,5.0), nt = varie(uTerreN,p,3.6);
@@ -144,18 +146,23 @@ export class Sol {
   }
 
   /** La campagne autour du secteur : on ne voit pas le bord du monde. */
+  /** Le paysage autour : une couronne dont le premier rang est exactement le bord du secteur. Plus loin que la
+      vue ne porte, il s'enfonce un peu : ses grandes facettes ne percent pas la fumée. */
   #lointain() {
-    const n = 90, g = new THREE.PlaneGeometry(LARGEUR + 2 * MARGE, HAUTEUR + 2 * MARGE, n, n); g.rotateX(-Math.PI / 2); g.translate(LARGEUR / 2, 0, HAUTEUR / 2);
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), y = p.getZ(i), d = Math.max(-x, x - LARGEUR, -y, y - HAUTEUR, 0), b = this.terrain.hauteur(borner(x, 0, LARGEUR), borner(y, 0, HAUTEUR));
-      p.setY(i, d <= 0 ? -9 : b * Math.exp(-d / 30) + (relief(x / 60 + 9, y / 60 + 9, 3, 4) - 0.4) * 24 * lisse(6, 150, d) - 0.12);
+    const t = this.terrain, tour = [], rangs = [0, 0.7, 1.6, 3, 5, 8, 12, 17, 24, 33, 45, 60, 80, 105, 135, 170, 215, 270, 340, 420], cote = (x0, y0, dx, dy, l, nx, ny) => { for (let k = 0; k < l; k += 0.5) tour.push([x0 + dx * k, y0 + dy * k, nx, ny]); };
+    const coin = (x, y, a) => { for (let k = 0; k <= 10; k++) { const q = (a + k / 10 * 90) * Math.PI / 180; tour.push([x, y, Math.cos(q), Math.sin(q)]); } };
+    cote(0, 0, 1, 0, LARGEUR, 0, -1); coin(LARGEUR, 0, -90); cote(LARGEUR, 0, 0, 1, HAUTEUR, 1, 0); coin(LARGEUR, HAUTEUR, 0); cote(LARGEUR, HAUTEUR, -1, 0, LARGEUR, 0, 1); coin(0, HAUTEUR, 90); cote(0, HAUTEUR, 0, -1, HAUTEUR, -1, 0); coin(0, 0, 180);
+    const n = tour.length, m = rangs.length, pos = new Float32Array(n * m * 3), nor = new Int8Array(n * m * 3), idx = []; let k = 0;
+    for (const r of rangs) for (const [x0, y0, nx, ny] of tour) {
+      const x = x0 + nx * r, y = y0 + ny * r, e = Math.max(0.4, r * 0.06), dx = (t.alentour(x + e, y) - t.alentour(x - e, y)) / (2 * e), dy = (t.alentour(x, y + e) - t.alentour(x, y - e)) / (2 * e), l = 127 / Math.hypot(dx, 1, dy);
+      pos[k] = x; pos[k + 1] = t.alentour(x, y) - 4 * lisse(34, 110, r); pos[k + 2] = y; nor[k] = -dx * l; nor[k + 1] = l; nor[k + 2] = -dy * l; k += 3;
     }
-    g.computeVertexNormals(); const a = new THREE.Mesh(g, this.matiere); a.receiveShadow = true; this.groupe.add(a);
+    for (let r = 0; r < m - 1; r++) for (let q = 0; q < n; q++) { const a = r * n + q, b = r * n + (q + 1) % n; idx.push(a, b, a + n, b, b + n, a + n); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1)); const a = this.autour = new THREE.Mesh(g, this.matiere); a.receiveShadow = true; this.groupe.add(a);
   }
 
   #eau(T) {
     this.eau = new THREE.MeshPhysicalMaterial({ color: 0x4d4838, roughness: 0.10, metalness: 0, ior: 1.7, specularIntensity: 1, envMapIntensity: 2.4, transparent: true, opacity: 0.86, normalMap: T.terre_n, normalScale: new THREE.Vector2(0.09, 0.09) }); this.eau.userData.cle = 'eau'; voiler(this.eau);
-    this.flaques = []; for (const m of this.terrain.mares) { const a = new THREE.Mesh(new THREE.CircleGeometry(m.r, 28), this.eau); a.rotation.x = -Math.PI / 2; a.position.set(m.x, m.z, m.y); a.receiveShadow = true; this.groupe.add(a); this.flaques.push([m, a]); }
+    this.flaques = []; for (const m of this.terrain.mares) { if (m.x < m.r || m.y < m.r || m.x > LARGEUR - m.r || m.y > HAUTEUR - m.r) continue; const a = new THREE.Mesh(new THREE.CircleGeometry(m.r, 28), this.eau); a.rotation.x = -Math.PI / 2; a.position.set(m.x, m.z, m.y); a.receiveShadow = true; this.groupe.add(a); this.flaques.push([m, a]); }
   }
 }

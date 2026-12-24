@@ -36,5 +36,5 @@ export class Scene {
   }
 
   /** Rend la mémoire de la carte graphique (les textures sont partagées, on les garde). */
-  liberer() { this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); for (const m of [o.material].flat()) if (m) m.dispose(); }); this.soleil.shadow.map?.dispose(); this.soleil.dispose(); for (const t of [this.sol.carte, this.sol.fumee.relief, this.sol.va, this.sol.vb, this.soldats.anim.texture, this.soldats.socles.material.map, this.reperes.image]) t?.dispose(); this.scene.clear(); }
+  liberer() { this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); for (const m of [o.material].flat()) if (m) m.dispose(); }); this.soleil.shadow.map?.dispose(); this.soleil.dispose(); for (const t of [this.sol.carte, this.sol.fumee.relief, this.sol.fumee.loin, this.sol.va, this.sol.vb, this.soldats.anim.texture, this.soldats.socles.material.map, this.reperes.image]) t?.dispose(); this.scene.clear(); }
 }

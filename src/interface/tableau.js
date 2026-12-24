@@ -32,9 +32,9 @@ export class Tableau {
     for (const [s, px, y, t, coul, titre] of l) { g.font = titre ? `400 ${t * 3.2}px ${TITRE}` : `600 ${t * 3.2}px ${TEXTE}`; if (px !== null) x = px * 3.2; const w = g.measureText(s).width; g.fillStyle = 'rgba(255,246,220,.62)'; g.fillText(s, x + 1, y * 3.2 + 3.6); g.fillStyle = coul; g.fillText(s, x, y * 3.2); x += w + (titre ? 24 : 62); } p.t.needsUpdate = true;
   }
 
-  afficher({ temps, duree, debout, reperes, ennemi, etroit }) {
+  afficher({ temps, debout, reperes, ennemi, etroit }) {
     const h = `${String(Math.floor(temps / 60)).padStart(2, '0')}:${String(Math.floor(temps) % 60).padStart(2, '0')}`, N = '#1b150d', D = '#2d251a'; this.etroit = etroit;
-    this.#graver(this.a, etroit ? [[h, 138, 74, 50, N, 1]] : [[h, 132, 72, 46, N, 1], [`sur ${duree} min`, null, 70, 16, D, 0]]); this.#graver(this.b, [[String(debout), 32, 72, 46, '#0a2b63', 1], [debout > 1 ? 'soldats' : 'soldat', null, 70, 16, D, 0], [String(reperes), null, 72, 46, ennemi, 1], [reperes > 1 ? 'repérés' : 'repéré', null, 70, 16, D, 0]]);
+    this.#graver(this.a, etroit ? [[h, 138, 74, 50, N, 1]] : [[h, 146, 74, 52, N, 1]]); this.#graver(this.b, [[String(debout), 32, 72, 46, '#0a2b63', 1], [debout > 1 ? 'soldats' : 'soldat', null, 70, 16, D, 0], [String(reperes), null, 72, 46, ennemi, 1], [reperes > 1 ? 'repérés' : 'repéré', null, 70, 16, D, 0]]);
     const m = temps / 60, a = (m % TOUR) / TOUR * Math.PI * 2; this.aiguille.rotation.z = -a; this.plein.visible = m >= TOUR; const s = Math.round(a * 60); if (s !== this.s) { this.s = s; this.secteur.geometry.dispose(); this.secteur.geometry = new THREE.CircleGeometry(0.38, 60, Math.PI / 2 - a, Math.max(0.001, a)); }
   }
 

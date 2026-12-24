@@ -28,3 +28,9 @@ test('ce qu’on voit, ce qu’on ne voit pas', async (t) => {
   });
   assert.deepEqual(p.erreurs, []);
 });
+
+test('le bord de la carte : ni fossé, ni marche', async (t) => {
+  const n = await ouvrirNavigateur(t); if (!n) return; const p = await ouvrirBataille(n, 'graine=5&soldats=20');
+  const r = await p.evaluate(() => { const S = JEU.scene.sol, g = S.autour.geometry, q = g.attributes.position, T = JEU.terrain, L = 316.8, H = 273.6; let ecart = 0, bord = 0, bas = 9, trous = 0; for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getZ(i), dedans = x > 0.01 && y > 0.01 && x < L - 0.01 && y < H - 0.01; if (dedans) trous++; if (Math.max(-x, x - L, -y, y - H) < 1e-3) { bord++; ecart = Math.max(ecart, Math.abs(q.getY(i) - T.sol(Math.min(L, Math.max(0, x)), Math.min(H, Math.max(0, y))))); } bas = Math.min(bas, q.getY(i)); } return { ecart, bord, bas, trous }; });
+  assert.ok(r.bord > 2000, `${r.bord} points au bord`); assert.ok(r.ecart < 0.01, `${r.ecart} m`); assert.equal(r.trous, 0, 'rien sous la carte'); assert.ok(r.bas > -12); assert.deepEqual(p.erreurs, []);
+});

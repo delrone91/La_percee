@@ -38,9 +38,9 @@ export class Jeu {
     for (const i of [...this.choisis]) if (this.etat.mort[i]) this.choisis.delete(i);
     for (const [k, g] of this.groupes) { for (const i of g) if (this.etat.mort[i]) g.delete(i); if (!g.size) { this.groupes.delete(k); this.#puces(); } }
     for (const e of m.evenements) if (e.e === 'alerte') { this.alerte = { x: e.x, y: e.y, texte: e.texte }; this.avertir(e.texte, true); }
-    this.tableau.afficher({ temps: m.temps, duree: this.partie.duree, debout: m.debout, reperes: m.reperes, ennemi: this.couleur[2], etroit: cadre.etroit });
+    this.tableau.afficher({ temps: m.temps, debout: m.debout, reperes: m.reperes, ennemi: this.couleur[2], etroit: cadre.etroit });
     // La même chose en texte, pour les lecteurs d'écran.
-    if (m.tick % 50 === 0 || !this.dit) { this.dit = true; $('resume').textContent = `${Math.floor(m.temps / 60)} minutes sur ${this.partie.duree}. ${m.debout} soldats debout, ${m.reperes} ennemis repérés.`; }
+    if (m.tick % 50 === 0 || !this.dit) { this.dit = true; $('resume').textContent = `${Math.floor(m.temps / 60)} minutes. ${m.debout} soldats debout, ${m.reperes} ennemis repérés.`; }
     if (m.fin && !this.fini) { this.fini = true; this.avertir(m.fin.victoire ? 'Victoire' : 'Défaite'); this.minuteur2 = setTimeout(() => this.surFin(m.fin), 3200); }
   }
 

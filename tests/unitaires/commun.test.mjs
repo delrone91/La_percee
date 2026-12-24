@@ -55,3 +55,7 @@ test('prolonger un tracé : point par point, sans dépasser la longueur permise'
 });
 test('noms : chacun le sien, avec un métier selon l’ordre', () => { assert.equal(new Set(suite1000().map(nomDe)).size, 1000); assert.match(etiquetteSeul(3, 'aller'), /, éclaireur$/); assert.match(etiquetteSeul(3, 'attaquer'), /, tireur$/); assert.match(etiquetteSeul(3), /, soldat$/); assert.equal(etiquetteGroupe(40), '40 soldats'); });
 const suite1000 = () => [...Array(1000).keys()];
+test('autour du secteur, le relief part exactement du bord, sans marche', () => {
+  const U = new Terrain(); let pire = 0, pente = 0; for (let k = 0; k < 1; k += 0.004) for (const [x, y, nx, ny] of [[k * LARGEUR, 0, 0, -1], [k * LARGEUR, HAUTEUR, 0, 1], [0, k * HAUTEUR, -1, 0], [LARGEUR, k * HAUTEUR, 1, 0]]) { const h = U.sol(x, y); assert.equal(U.alentour(x, y), h); pire = Math.max(pire, Math.abs(U.alentour(x + nx * 0.05, y + ny * 0.05) - h)); let a = h; for (let d = 1; d <= 60; d++) { const b = U.alentour(x + nx * d, y + ny * d); pente = Math.max(pente, Math.abs(b - a)); a = b; } }
+  assert.ok(pire < 0.06, `marche de ${pire.toFixed(2)} m au bord`); assert.ok(pente < 1, `pente de ${pente.toFixed(2)}`);
+});

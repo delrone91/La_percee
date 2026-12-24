@@ -34,7 +34,7 @@ Il faut [Node.js](https://nodejs.org) 22 ou plus. La première fois : `npm insta
 | `npm run parties` | Fait jouer l'IA contre elle-même et donne la durée des parties |
 | `npm run carte` | Dessine une bataille en 2D, vue de dessus (voir plus bas) |
 
-Pour aller droit à la bataille : `jeu/index.html?bataille&soldats=100&ia=agressive&duree=20&graine=5&vitesse=4`. La même graine redonne la même bataille, `vitesse` accélère le temps. `?sansintro` saute le coup de pioche.
+Pour aller droit à la bataille : `jeu/index.html?bataille&soldats=100&ia=agressive&graine=5&vitesse=4`. La même graine redonne la même bataille, `vitesse` accélère le temps, `duree=20` fixe une limite en minutes. Sans elle, on se bat jusqu'à la prise d'un poste ou au dernier homme. `?sansintro` saute le coup de pioche.
 
 ## Une seule page, tout en 3D
 

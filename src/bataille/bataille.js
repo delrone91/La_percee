@@ -15,8 +15,9 @@ export const ETAT = { repos: 0, marche: 1, assaut: 2, cache: 3, creuse: 4, fuite
 const PAS_H = 4, HX = Math.ceil(LARGEUR / PAS_H), HY = Math.ceil(HAUTEUR / PAS_H);
 
 export class Bataille {
-  constructor({ soldats = 100, duree = 20, graine = 1 } = {}) {
-    this.parCamp = soldats; this.n = soldats * 2; this.duree = duree * 60;
+  /** duree : limite en minutes. Sans elle, on se bat jusqu'à la prise d'un poste ou au dernier homme. */
+  constructor({ soldats = 100, duree = 0, graine = 1 } = {}) {
+    this.parCamp = soldats; this.n = soldats * 2; this.duree = duree > 0 ? duree * 60 : Infinity; this.prevue = (duree > 0 ? duree : R.ESTIMATION) * 60;
     this.alea = creerAlea(graine * 7919 + 17);
     this.terrain = new Terrain();
     this.vision = [new Vision(this.terrain), new Vision(this.terrain)];

@@ -14,7 +14,7 @@ export function vuePour(b, camp) {
   for (let i = d; i < d + b.parCamp; i++) if (b.vivant(i)) moi.push({ i, x: b.x[i], y: b.y[i], etat: b.etat[i], libre: !b.mission[i] });
   for (let i = e; i < e + b.parCamp; i++) if (b.vivant(i) && b.vu[i]) ennemis.push({ i, x: b.x[i], y: b.y[i] });
   return {
-    camp, temps: b.temps, duree: b.duree, parCamp: b.parCamp, avant: b.avant(camp), moi, ennemis, terrain: b.terrain,
+    camp, temps: b.temps, duree: b.prevue, parCamp: b.parCamp, avant: b.avant(camp), moi, ennemis, terrain: b.terrain,
     positions: b.positions.map((p) => ({ nom: p.nom, x: p.x, y: p.y, rayon: p.rayon, tenu: p.tenu })), prise: { moi: b.prise[camp], ennemi: b.prise[1 - camp] },
     voit: (x, y) => b.vision[camp].voit(x, y),
   };
@@ -22,7 +22,7 @@ export function vuePour(b, camp) {
 
 export class Serveur {
   /** joueurs : [camp 0, camp 1], chacun une fonction qui reçoit les messages, ou null pour une IA. */
-  constructor({ soldats = 100, duree = 20, graine = 1, ia = 'equilibree' } = {}, joueurs = [null, null], spectateur = null) {
+  constructor({ soldats = 100, duree = 0, graine = 1, ia = 'equilibree' } = {}, joueurs = [null, null], spectateur = null) {
     this.b = new Bataille({ soldats, duree, graine }); this.joueurs = joueurs; this.spectateur = spectateur; this.coupes = [new Set(), new Set(), new Set()];
     this.commandants = joueurs.map((j, c) => (j ? null : new Commandant(c, Array.isArray(ia) ? ia[c] : ia, graine * 31 + c)));
     joueurs.forEach((j, c) => j && j({ type: 'debut', camp: c, soldats, duree, graine }));

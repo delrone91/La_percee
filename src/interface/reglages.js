@@ -2,7 +2,7 @@
 
 const CLE = 'la-percee-reglages', CLE_P = 'la-percee-preparation';
 export const DEFAUT = { musique: 6, bruits: 8, voix: 7, camera: 5, bords: 'Oui', clicEnnemi: 'Aller', sonMenu: 'Oui', qualite: 'Normale', plein: 'Non', taille: 'Normale', camps: 'Bleu et rouge' };
-export const PREPARATION = { soldats: '100', ia: 'Équilibrée', duree: '20 min' };
+export const PREPARATION = { soldats: '100', ia: 'Équilibrée' };
 const lire = (c, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(c) || '{}') }; } catch { return { ...d }; } };
 const ecrire = (c, v) => { try { localStorage.setItem(c, JSON.stringify(v)); } catch { /* stockage bloqué */ } };
 

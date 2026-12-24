@@ -7,3 +7,9 @@ test('le combat à l’écran', async (t) => {
 });
 
 for (const qualite of ['Légère', 'Belle']) test(`qualité ${qualite} et couleurs bleu et jaune`, async (t) => { const n = await ouvrirNavigateur(t); if (!n) return; const p = await ouvrirBataille(n, 'graine=5&soldats=30', { qualite, camps: 'Bleu et jaune', taille: 'Grande' }); await pause(400); assert.equal(await p.evaluate(() => JEU.scene.soldats.boules.material.color.getHexString()), 'e9b21a'); assert.deepEqual(p.erreurs, []); });
+
+test('l’heure affichée est celle de la bataille, sans limite annoncée', async (t) => {
+  const n = await ouvrirNavigateur(t); if (!n) return; const p = await ouvrirBataille(n, 'graine=5&soldats=20'); await attendre(p, () => JEU.tableau.a.texte.includes(':')); const [plaque, lu] = await p.evaluate(() => [JSON.parse(JEU.tableau.a.texte), document.getElementById('resume').textContent]);
+  assert.equal(plaque.length, 1, 'seulement l’heure'); assert.match(plaque[0][0], /^[0-9]{2}:[0-9]{2}$/); assert.doesNotMatch(lu, / sur /);
+  await p.evaluate(() => APP.revenir('accueil')); await attendre(p, () => APP.menu && APP.menu.actif && !APP.retour); await p.evaluate(() => APP.menu.aller('preparation')); await attendre(p, () => document.querySelector('[data-zone="lancer"]')); assert.equal((await p.$$('[data-zone^="duree"]')).length, 0, 'plus de choix de durée'); assert.deepEqual(p.erreurs, []);
+});

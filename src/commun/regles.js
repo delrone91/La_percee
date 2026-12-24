@@ -24,6 +24,7 @@ export const CHOC = { rayon: 13, rapport: 1.5, moral: 15, stress: 16 };
 
 export const CREUSER = 0.031;            // mètres de tranchée par soldat et par seconde
 export const PIEGER = { duree: 7, stock: 2, max: 12, ecart: 3.2, rayon: 3.8, declenche: 1.1, detecte: 6 };
+export const ESTIMATION = 20;                // durée habituelle d'une bataille, en minutes : l'IA s'en sert pour choisir ses moments
 export const COUPER = { duree: 5, rayon: 6.5, front: 14, groupe: 25 };   // jusqu'à 25 soldats, une seule brèche ; au-delà, une tous les 2 x 14 m au plus
 
 export const POSITION = { prise: 8, abandon: 25, minimum: 3, vue: [115, 85, 110] };

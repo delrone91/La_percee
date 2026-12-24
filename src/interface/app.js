@@ -11,10 +11,10 @@ import { borner } from '../commun/alea.js';
 
 const $ = (id) => document.getElementById(id), attendre = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Une bataille directe par l'adresse : ?bataille&soldats=100&ia=agressive&duree=20&graine=5&vitesse=4 */
+/** Une bataille directe par l'adresse : ?bataille&soldats=100&ia=agressive&graine=5&vitesse=4 (duree=20 : limite en minutes) */
 export function parametres(recherche) {
   const q = new URLSearchParams(recherche), n = Number(q.get('soldats')), d = Number(q.get('duree'));
-  return { direct: q.has('bataille'), sansIntro: q.has('sansintro'), soldats: n >= 5 && n <= 500 ? Math.round(n) : 100, duree: d > 0 && d <= 60 ? d : 20, ia: ['prudente', 'equilibree', 'agressive'].includes(q.get('ia')) ? q.get('ia') : 'equilibree', graine: Number(q.get('graine')) || 0, vitesse: borner(Number(q.get('vitesse')) || 1, 0.1, 20) };
+  return { direct: q.has('bataille'), sansIntro: q.has('sansintro'), soldats: n >= 5 && n <= 500 ? Math.round(n) : 100, duree: d > 0 && d <= 60 ? d : 0, ia: ['prudente', 'equilibree', 'agressive'].includes(q.get('ia')) ? q.get('ia') : 'equilibree', graine: Number(q.get('graine')) || 0, vitesse: borner(Number(q.get('vitesse')) || 1, 0.1, 20) };
 }
 
 class App {
