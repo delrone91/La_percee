@@ -28,7 +28,7 @@ async function plusieurs(source, o) {
   return { cl: l, ch: h, parties: r.map(({ graine, bilan }) => ({ graine, ...bilan })), passages: [somme('p0'), somme('p1')], morts: [somme('m0'), somme('m1')] };
 }
 if (!isMainThread && workerData?.carte) {
-  const M = await charger(workerData.source), C = 4, cl = Math.ceil(M.T.LARGEUR / C), ch = Math.ceil(M.T.HAUTEUR / C);
+  const M = await charger(workerData.source); M.T.choisirSecteur?.(M.T.secteurPour(reglagesPartie(workerData.o).soldats)); const C = 4, cl = Math.ceil(M.T.LARGEUR / C), ch = Math.ceil(M.T.HAUTEUR / C);
   parentPort.on('message', (graine) => {
     const q = partie(M, { ...reglagesPartie(workerData.o), graine }), g = [0, 1, 2, 3].map(() => new Array(cl * ch).fill(0)), X = new Uint16Array(Uint8Array.from(Buffer.from(q.xy, 'base64')).buffer), E = Buffer.from(q.etats, 'base64');
     for (let k = 1; k < q.images; k++) for (let i = 0; i < q.n; i++) { if ((E[k * q.n + i] & 15) === M.ETAT.mort) continue; const a = (k * q.n + i) * 2, x = X[a] / 100, y = X[a + 1] / 100; if (Math.hypot(x - X[a - q.n * 2] / 100, y - X[a + 1 - q.n * 2] / 100) > 0.5) g[i < q.parCamp ? 0 : 1][(y / C | 0) * cl + (x / C | 0)]++; }
@@ -40,7 +40,7 @@ if (!isMainThread && workerData?.carte) {
 export async function produire(o) {
   const versions = []; for (const [nom, source] of [...(o.avant ? [['Avant', path.resolve(o.avant)]] : []), [o.avant ? 'Après' : 'Version actuelle', RACINE]]) { const M = await charger(source); versions.push({ nom, ...(o.mode === 'bilan' ? await plusieurs(source, o) : o.mode === 'trajet' ? trajet(M, reglagesTrajet(o)) : partie(M, reglagesPartie(o))) }); }
   const p = reglagesPartie(o), t = reglagesTrajet(o), titre = o.mode === 'bilan' ? `${versions[0].parties.length} parties, IA ${p.ia}` : o.mode === 'trajet' ? `${t.soldats} soldat${t.soldats > 1 ? 's' : ''}, ordre « ${t.ordre} »` : `Partie ${p.graine}, IA ${p.ia}, ${p.soldats} par camp`;
-  return { mode: o.mode, titre, carte: carte(await charger()), versions, ...(o.mode === 'trajet' ? { trajet: { de: t.de, vers: t.vers } } : {}) };
+  return { mode: o.mode, titre, carte: carte(await charger(), o.mode === 'trajet' ? t.soldats : p.soldats), versions, ...(o.mode === 'trajet' ? { trajet: { de: t.de, vers: t.vers } } : {}) };
 }
 
 export function ecrire(donnees, nom) { fs.mkdirSync(SORTIES, { recursive: true }); const f = path.join(SORTIES, `${nom}.html`); fs.writeFileSync(f, fs.readFileSync(path.join(ICI, 'page.html'), 'utf8').replace('/*DONNEES*/null', () => JSON.stringify(donnees).replaceAll('<', '\\u003c'))); return f; }

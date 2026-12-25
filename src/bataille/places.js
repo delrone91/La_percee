@@ -1,8 +1,8 @@
 // Les abris : une place par soldat, dans les tranchées, les trous d'obus et derrière les murs.
 
-import { LARGEUR, HAUTEUR } from '../commun/terrain.js';
+import { LARGEUR, HAUTEUR, quandSecteur } from '../commun/terrain.js';
 
-const PAS = 8, GX = Math.ceil(LARGEUR / PAS), GY = Math.ceil(HAUTEUR / PAS);
+const PAS = 8; let GX, GY; quandSecteur(() => { GX = Math.ceil(LARGEUR / PAS); GY = Math.ceil(HAUTEUR / PAS); });
 
 export class Places {
   constructor(terrain) {

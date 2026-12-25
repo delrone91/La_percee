@@ -8,8 +8,8 @@ test('messages invalides : refusés sans rien casser', () => {
   for (const m of [null, undefined, {}, 'aller', { ...bon, type: 'triche' }, { ...bon, ordre: 'voler' }, { ...bon, soldats: 'tous' }, { ...bon, soldats: [] }, { ...bon, x: NaN }, { ...bon, y: Infinity }, { ...bon, x: '12' }, { ...bon, soldats: [-1, 1e9, 1.5, null] }, { ...bon, ordre: 'creuser' }, { ...bon, ordre: 'creuser', trace: [[1, 1]] }, { ...bon, ordre: 'creuser', trace: 'x' }, { ...bon, ordre: 'creuser', trace: [[NaN, 1], [2, 2]] }]) assert.ok(b.recevoir(0, m).erreur, JSON.stringify(m));
   assert.equal(b.missions.size, 0); assert.ok(b.recevoir(0, bon).ok);
 });
-test('on ne commande que ses propres soldats, vivants et pas en fuite', () => {
-  const { b, B, R } = arene(grille(150, 170, 3), grille(150, 60, 2)); assert.ok(ordre(b, 0, 'aller', R, 150, 100).erreur); assert.ok(ordre(b, 0, 'aller', [50], 150, 100).erreur); b.etat[B[0]] = ETAT.fuite; assert.ok(ordre(b, 0, 'aller', [...B, ...R], 150, 140).ok); assert.deepEqual([...b.missions.values()][0].membres, new Set(B.slice(1)));
+test('on ne commande que ses propres soldats, vivants', () => {
+  const { b, B, R } = arene(grille(150, 170, 3), grille(150, 60, 2)); assert.ok(ordre(b, 0, 'aller', R, 150, 100).erreur); assert.ok(ordre(b, 0, 'aller', [50], 150, 100).erreur); b.mourir(B[0]); assert.ok(ordre(b, 0, 'aller', [...B, ...R], 150, 140).ok); assert.deepEqual([...b.missions.values()][0].membres, new Set(B.slice(1)));
 });
 for (const n of [1, 10, 100]) test(`aller : ${n} soldat${n > 1 ? 's' : ''}, même ordre, tous arrivent`, () => {
   const { b, B } = arene(grille(140, 165, n, 10)); ordre(b, 0, 'aller', B, 110, 160); avancer(b, 60); const r = Math.max(5, Math.sqrt(n) * 3.2);
@@ -36,7 +36,7 @@ test('enchaîner sur une sélection mélangée : chacun finit d’abord ce qu’
   const { b, B } = arene([...grille(120, 170, 4), ...grille(180, 170, 4)]), a = B.slice(0, 4), c = B.slice(4); ordre(b, 0, 'aller', a, 120, 150); ordre(b, 0, 'aller', c, 180, 150); ordre(b, 0, 'aller', [a[0], ...c], 150, 150, { suite: true }); assert.equal(b.missions.size, 3); assert.equal(b.mission[a[1]].etapes.length, 1); assert.equal(b.mission[a[0]].etapes.length, 2); assert.equal(b.mission[c[0]].etapes.length, 2);
 });
 test('un nouvel ordre remplace l’ancien', () => { const { b, B } = arene(grille(150, 170, 6)); ordre(b, 0, 'aller', B, 60, 170); avancer(b, 3); ordre(b, 0, 'aller', B.slice(0, 3), 200, 170); assert.equal(b.missions.size, 2); assert.equal([...b.missions.values()][0].membres.size, 3); avancer(b, 60); assert.ok(distance(b, B[0], 200, 170) < 6 && distance(b, B[5], 60, 170) < 6); });
-test('la liste des étapes a une limite', () => { const { b, B } = arene([[150, 170]]); ordre(b, 0, 'aller', B, 60, 170); for (let k = 0; k < 50; k++) ordre(b, 0, 'aller', B, 100, 170, { suite: true }); assert.ok([...b.missions.values()][0].etapes.length <= 12); });
+test('autant d’étapes qu’on veut à la suite', () => { const { b, B } = arene([[150, 170]]); ordre(b, 0, 'aller', B, 60, 170); for (let k = 0; k < 50; k++) ordre(b, 0, 'aller', B, 100, 170, { suite: true }); assert.equal([...b.missions.values()][0].etapes.length, 51); });
 test('personne ne traverse les murs de la ferme, mais on peut y entrer', () => {
   const m = arene(grille(218, 160, 6, 3)); ordre(m.b, 0, 'aller', m.B, 222, 140); let dans = 0; avancer(m.b, 40, (b) => { for (const i of m.B) if (b.terrain.mur[b.terrain.case(b.x[i], b.y[i])]) dans++; }); assert.ok(dans < 12, `${dans}`); assert.ok(m.B.filter((i) => distance(m.b, i, 222, 140) < 7).length >= 5);
 });

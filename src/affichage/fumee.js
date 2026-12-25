@@ -3,7 +3,7 @@
 // densité (un bruit en 3D, cotonneux) et la lumière du soleil qui la traverse.
 
 import * as THREE from 'three';
-import { LARGEUR, HAUTEUR } from '../commun/terrain.js';
+import { LARGEUR, HAUTEUR, secteur } from '../commun/terrain.js';
 import { borner, creerAlea } from '../commun/alea.js';
 import { VOILE } from './ressources.js';
 import { SOLEIL } from './moteur.js';
@@ -26,12 +26,12 @@ function creerVolutes() {
   const t = volutes = new THREE.Data3DTexture(d, n, n, n); t.format = THREE.RGFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t;
 }
 
-let collines = null;
+const paysages = new Map();
 /** Le relief, pour que la fumée épouse les bosses et s'arrête au sol. */
 function creerRelief(terrain) {
   const { nx, ny, base } = terrain, d = new Uint16Array(nx * ny); let bas = Infinity, haut = -Infinity; for (let i = 0; i < d.length; i++) { d[i] = THREE.DataUtils.toHalfFloat(base[i]); bas = Math.min(bas, base[i]); haut = Math.max(haut, base[i]); }
   // Autour du secteur, une seconde image, plus grossière : les collines.
-  if (!collines) { const l = Math.ceil((LARGEUR + 2 * MARGE) / LOIN) + 1, h = Math.ceil((HAUTEUR + 2 * MARGE) / LOIN) + 1, e = new Uint16Array(l * h); let m = -Infinity; for (let j = 0; j < h; j++) for (let i = 0; i < l; i++) { const v = terrain.alentour(i * LOIN - MARGE, j * LOIN - MARGE); e[j * l + i] = THREE.DataUtils.toHalfFloat(v); m = Math.max(m, v); } collines = { d: e, l, h, haut: m }; }
+  let collines = paysages.get(secteur); if (!collines) { const l = Math.ceil((LARGEUR + 2 * MARGE) / LOIN) + 1, h = Math.ceil((HAUTEUR + 2 * MARGE) / LOIN) + 1, e = new Uint16Array(l * h); let m = -Infinity; for (let j = 0; j < h; j++) for (let i = 0; i < l; i++) { const v = terrain.alentour(i * LOIN - MARGE, j * LOIN - MARGE); e[j * l + i] = THREE.DataUtils.toHalfFloat(v); m = Math.max(m, v); } paysages.set(secteur, collines = { d: e, l, h, haut: m }); }
   const image = (q, l, h) => { const t = new THREE.DataTexture(q, l, h, THREE.RedFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 2; t.needsUpdate = true; return t; };
   return { t: image(d, nx, ny), loin: image(collines.d, collines.l, collines.h), bas: bas - 6, haut: Math.max(haut, collines.haut), taille: new THREE.Vector2(nx, ny), tailleLoin: new THREE.Vector2(collines.l, collines.h) };
 }

@@ -4,7 +4,7 @@
 
 import * as R from '../commun/regles.js';
 
-const { POSE, COUPER, STRESS, DT } = R, DEMI = 2.4, DETOUR = 30;
+const { POSE, COUPER, DT } = R, DEMI = 2.4, DETOUR = 30;
 
 /** Le barbelé encore en place le plus proche d'un point. */
 function filPres(b, x, y) {
@@ -25,7 +25,7 @@ export function franchir(b, i) {
   const m = b.mission[i]; if (!m || m.membres.size < 2 || b.arrive[i]) return false;
   const l = m.breches ||= [], mienne = l.find((q) => q.par === i && !q.faite), loin = (q, k) => Math.hypot(q.x - b.x[k], q.y - b.y[k]);
   if (mienne) {
-    b.pose[i] = POSE.genou; b.tourner(i, mienne.x, mienne.y); mienne.reste -= DT * (b.stress[i] > STRESS.plie ? 0.5 : 1); if (mienne.reste > 0) return true;
+    b.pose[i] = POSE.genou; b.tourner(i, mienne.x, mienne.y); mienne.reste -= DT; if (mienne.reste > 0) return true;
     mienne.faite = true; b.ouvrir(mienne.n);
     // Tout le groupe passe par là, sauf ceux qui sont trop loin ou qui coupent ailleurs.
     for (const k of m.membres) if (!b.arrive[k] && loin(mienne, k) < DETOUR && !l.some((q) => q.par === k && !q.faite)) { mienne.passes.add(k); b.parLaBreche(k); }

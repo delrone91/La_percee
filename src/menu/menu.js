@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { Mur } from './mur.js';
-import { ECRANS, ETROIT, IA, LARGE, SECTIONS, TITRES, carte } from './ecrans.js';
+import { ECRANS, ETROIT, IA, LARGE, SECTIONS, TITRES, carte, carteGrand } from './ecrans.js';
 import { Gravure } from './gravure.js';
 import { Fenetre } from './fenetre.js';
 import { reglages, regler, preparation, preparer } from '../interface/reglages.js';
@@ -17,7 +17,7 @@ export class Menu {
     this.moteur = moteur; this.son = son; this.surLancer = surLancer; this.mur = new Mur(moteur); this.fenetre = new Fenetre(moteur, son); this.souris = { x: 0, y: 0 }; this.nom = 'accueil'; this.survol = null; this.fin = { victoire: true, raison: 'poste', temps: 1044, debout: 61, total: 100, creuse: 84, terrain: 54 }; this.mesure = new Gravure(8, 8, 1); this.animations = [];
     addEventListener('pointermove', (e) => { this.souris = { x: e.clientX / innerWidth * 2 - 1, y: 1 - e.clientY / innerHeight * 2 }; });
     addEventListener('keydown', (e) => { if (!this.actif || e.ctrlKey || e.altKey || e.metaKey) return; if (e.key === 'Escape' && !['accueil', 'intro'].includes(this.nom)) return this.aller('accueil'); const n = /^(?:Digit|Numpad)([1-3])$/.exec(e.code); if (n && this.nom === 'accueil' && !this.intro) this.aller(['preparation', 'commandes', 'reglages'][n[1] - 1]); });
-    carte.decode().then(() => { if (this.mur.sections.has('preparation')) this.graver('preparation'); }).catch(() => {});
+    Promise.all([carte.decode(), carteGrand.decode()]).then(() => { if (this.mur.sections.has('preparation')) this.graver('preparation'); }).catch(() => {});
   }
 
   get L() { return innerWidth / innerHeight < 1.02 ? ETROIT : LARGE; }

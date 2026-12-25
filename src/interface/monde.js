@@ -1,6 +1,6 @@
 // Une bataille affichée : le terrain, l'état reçu du serveur et la scène, tenus à jour par les messages.
 
-import { Terrain } from '../commun/terrain.js';
+import { POSITIONS, Terrain, choisirSecteur, secteurPour } from '../commun/terrain.js';
 import { POSE, PIEGER } from '../commun/regles.js';
 import { Scene } from '../affichage/scene.js';
 import { Etat } from './etat.js';
@@ -9,7 +9,7 @@ import OUVRIER from 'ouvrier';
 export class Monde {
   /** surMessage(m) est appelé après chaque mise à jour, surBruit(genre, x, y, e) à chaque événement sonore. */
   constructor(moteur, { partie, camp = 0, spectacle = false, avance = 0, ennemi = 0xd8261a, ennemiSombre = 0x7a0f08, surMessage = () => {}, surBruit = () => {} }) {
-    this.camp = camp; this.terrain = new Terrain(); this.etat = new Etat(partie.soldats, camp); this.scene = new Scene(moteur, this.terrain, { parCamp: partie.soldats, camp }); this.ennemi = ennemi; this.scene.soldats.couleurs(ennemi, ennemiSombre); this.surMessage = surMessage; this.surBruit = surBruit; this.secousse = 0;
+    choisirSecteur(secteurPour(partie.soldats)); this.camp = camp; this.terrain = new Terrain(); this.etat = new Etat(partie.soldats, camp); this.scene = new Scene(moteur, this.terrain, { parCamp: partie.soldats, camp }); this.ennemi = ennemi; this.scene.soldats.couleurs(ennemi, ennemiSombre); this.surMessage = surMessage; this.surBruit = surBruit; this.secousse = 0;
     if (spectacle) { this.scene.soldats.sansReperes = true; this.scene.sol.toutVoir(); }
     const w = this.serveur = new Worker(this.url = URL.createObjectURL(new Blob([OUVRIER], { type: 'text/javascript' }))); w.onmessage = ({ data }) => this.#message(data); w.onerror = (e) => console.error('serveur', e.message); w.postMessage({ type: 'commencer', partie, spectacle, avance }); this.pret = new Promise((r) => { this.premier = r; });
   }
@@ -23,7 +23,7 @@ export class Monde {
     for (const q of m.tranchees || []) this.#tranchee(q);
     for (const n of m.coupes || []) { const f = this.terrain.barbeles[n]; if (f.coupe) continue; this.terrain.couper(n); S.decor.couper(n); this.surBruit('acier', f.x, f.y, {}); }
     this.coups = new Map(); this.souffles = []; for (const e of m.evenements) this.#evenement(e);
-    const c = Math.max(0, this.camp), bleu = 0x2467c4; m.positions.forEach(([tenu, p], k) => S.decor.drapeau(k, tenu === c ? bleu : tenu >= 0 ? this.ennemi : 0xd8cfb8, tenu >= 0 ? 1 : 0.35 + 0.65 * Math.abs(p))); S.decor.drapeau(3 + c, bleu, 1 - m.prise[0]); S.decor.drapeau(4 - c, this.ennemi, 1 - m.prise[1]);
+    const c = Math.max(0, this.camp), bleu = 0x2467c4; m.positions.forEach(([tenu, p], k) => S.decor.drapeau(k, tenu === c ? bleu : tenu >= 0 ? this.ennemi : 0xd8cfb8, tenu >= 0 ? 1 : 0.35 + 0.65 * Math.abs(p))); S.decor.drapeau(POSITIONS.length + c, bleu, 1 - m.prise[0]); S.decor.drapeau(POSITIONS.length + 1 - c, this.ennemi, 1 - m.prise[1]);
     this.surMessage(m); if (this.premier) { this.premier(); this.premier = null; }
   }
 

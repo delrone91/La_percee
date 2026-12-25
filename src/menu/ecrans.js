@@ -2,6 +2,8 @@
 // Positions en points du cadre : 1440 x 810, ou 720 x 1280.
 
 import CARTE from '../../jeu/images/carte.svg';
+import CARTE_GRAND from '../../jeu/images/carte-grand.svg';
+import { SECTEURS, secteurPour } from '../commun/secteurs.js';
 
 export const LARGE = { large: true, l: 1440, h: 810 }, ETROIT = { large: false, l: 720, h: 1280 };
 export const SECTIONS = { accueil: [0, 0], commandes: [-30, 0], preparation: [30, 0], reglages: [0, -20], fin: [60, 0] };
@@ -14,7 +16,8 @@ const NOMS_OBJETS = { boussole: 'laiton', baionnette: 'lame', casque: 'tole', pe
 
 const image = (svg) => { const i = new Image(); i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); return i; };
 // La carte est relue comme une gravure : bleu, rouge, et le reste creusé.
-export const carte = image(CARTE.replaceAll('#154a9e', '#00ff00').replaceAll('#8c1a10', '#0000ff').replaceAll('#fff3d6', '#000000').replace(/#(2a2013|241a0e|1f1810)/g, '#ff0000'));
+const graver = (svg) => image(svg.replaceAll('#154a9e', '#00ff00').replaceAll('#8c1a10', '#0000ff').replaceAll('#fff3d6', '#000000').replace(/#(2a2013|241a0e|1f1810)/g, '#ff0000'));
+export const carte = graver(CARTE), carteGrand = graver(CARTE_GRAND);
 
 /** Petit constructeur : on empile ce qui se dessine et ce qui se survole. Seuls les objets accrochés au
     mur ont un bruit de survol (`son`) ; un texte gravé ne fait du bruit qu'au clic.
@@ -70,10 +73,19 @@ const pageReglages = (L, m, a) => {
 
 export const IA = { 'Prudente': ['prudente', 'Elle creuse, tient sa ligne et attend ton erreur.'], 'Équilibrée': ['equilibree', 'Elle défend sa ligne et perce quand elle trouve une faille.'], 'Agressive': ['agressive', 'Elle attaque tôt et souvent, quitte à dégarnir sa ligne.'] };
 const preparation = (L, m, a) => {
-  const p = new Page(L, m), G = L.large, [cx, cy, e] = G ? [100, 72, 774 / 880] : [60, 60, 600 / 880], X = (v) => cx + (v - 100) * e / (774 / 880), Y = (v) => cy + (v - 72) * e / (774 / 880), t = G ? 24 : 22, dit = (s, x, y, encre) => p.texte(s, X(x), Y(y), t, { encre });
-  p.dessins.push((g) => { g.image(carte, cx, cy, 880 * e, 760 * e, 0.95); const x = X(487), y = Y(405), r = 29 * e / 0.88, c = (q) => { const l = []; for (let i = 0; i <= 40; i++) { const k = i / 40 * 6.283; l.push([x + Math.cos(k) * q, y + Math.sin(k) * q]); } return l; }; g.trait(c(r), 4, { encre: 'noir' }); g.trait(c(r * 0.55), 2, { encre: 'noir', force: 0.6 }); });
-  dit('Poste ennemi', 604, 122, 'rougeFonce'); dit('Ligne ennemie', 112, 218, 'rougeFonce'); dit(G ? 'Ferme en ruine' : 'Ferme', 684, 400); dit('Crête', 236, 392); dit('Grand cratère', 424, 334); dit('Ta ligne', 112, 570, 'bleuFonce'); dit(G ? 'Ton poste de commandement' : 'Ton poste', 490, 652, 'bleuFonce');
-  const choix = (x, y, w, s) => { p.texte('Secteur de la ferme', x, y, s, { max: w, interligne: 1.0 }); const h = y + s * (G ? 2.1 : 1.15); p.petit('Prends le poste ennemi avant qu’il ne prenne le tien.', x + 2, h + 6, { t: 16, max: w, interligne: 1.35 }); let b = p.choix('soldats', 'Soldats par camp', ['50', '100', '200', '500'], x + 2, h + (G ? 68 : 38), { max: w + 30 }); b = p.choix('ia', 'Caractère de l’IA', Object.keys(IA), x + 2, b + (G ? 14 : 6), { max: w + 30 }); p.petit((q) => IA[q.valeur('ia')][1], x + 2, b + 2, { t: 16, max: w, interligne: 1.35 }); p.petit('Une bataille dure environ 20 minutes.', x + 2, b + (G ? 74 : 56), { t: 16, max: w }); return b + (G ? 110 : 92); };
+  const p = new Page(L, m), G = L.large, [cx, cy, e] = G ? [100, 72, 774 / 880] : [60, 60, 600 / 880], X = (v) => cx + (v - 100) * e / (774 / 880), Y = (v) => cy + (v - 72) * e / (774 / 880), t = G ? 24 : 22;
+  const grand = (q) => secteurPour(Number(q.valeur('soldats'))) === 'grand', noms = [];
+  p.dessins.push((g, q) => {
+    if (grand(q)) {
+      // Le grand secteur, d'après ses vraies données : les noms suivent les positions.
+      const S = SECTEURS.grand, k = 880 * e / S.l, x0 = cx, y0 = cy + (760 * e - S.h * k) / 2, u = (v) => x0 + v * k, w = (v) => y0 + v * k, t2 = t * 0.84, nom = (s, x, y, encre, align = 'center') => g.texte(s, u(x), w(y), t2, { encre, align }); g.image(carteGrand, x0, y0, S.l * k, S.h * k, 0.95);
+      for (const o of S.POSITIONS) nom(G ? o.nom : o.nom.replace('Grand cratère', 'Cratère'), o.x, o.y + o.rayon + 12); nom(G ? 'Poste ennemi' : 'Ennemi', S.POSTES[1][0] + 66, S.POSTES[1][1] - 52, 'rougeFonce', 'left'); nom(G ? 'Ton poste de commandement' : 'Ton poste', S.POSTES[0][0] + 66, S.POSTES[0][1] - 46, 'bleuFonce', 'left'); nom('Lignes ennemies', 60, 176, 'rougeFonce', 'left'); nom('Tes lignes', 60, 846, 'bleuFonce', 'left'); return;
+    }
+    g.image(carte, cx, cy, 880 * e, 760 * e, 0.95); const x = X(487), y = Y(405), r = 29 * e / 0.88, c = (q2) => { const l = []; for (let i = 0; i <= 40; i++) { const k = i / 40 * 6.283; l.push([x + Math.cos(k) * q2, y + Math.sin(k) * q2]); } return l; }; g.trait(c(r), 4, { encre: 'noir' }); g.trait(c(r * 0.55), 2, { encre: 'noir', force: 0.6 });
+    for (const [s, a, b, encre] of noms) g.texte(s, X(a), Y(b), t, { encre });
+  });
+  noms.push(['Poste ennemi', 604, 122, 'rougeFonce'], ['Ligne ennemie', 112, 218, 'rougeFonce'], [G ? 'Ferme en ruine' : 'Ferme', 684, 400], ['Crête', 236, 392], ['Grand cratère', 424, 334], ['Ta ligne', 112, 570, 'bleuFonce'], [G ? 'Ton poste de commandement' : 'Ton poste', 490, 652, 'bleuFonce']);
+  const choix = (x, y, w, s) => { p.texte((q) => (grand(q) ? (G ? 'Grand\nsecteur' : 'Grand secteur') : 'Secteur de la ferme'), x, y, s, { max: w, interligne: 1.0 }); const h = y + s * (G ? 2.1 : 1.15); p.petit('Prends le poste ennemi avant qu’il ne prenne le tien.', x + 2, h + 6, { t: 16, max: w, interligne: 1.35 }); let b = p.choix('soldats', 'Soldats par camp', ['50', '100', '200', '500', '1000'], x + 2, h + (G ? 68 : 38), { max: w + 30 }); b = p.choix('ia', 'Caractère de l’IA', Object.keys(IA), x + 2, b + (G ? 14 : 6), { max: w + 30 }); p.petit((q) => IA[q.valeur('ia')][1], x + 2, b + 2, { t: 16, max: w, interligne: 1.35 }); p.petit('Une bataille dure environ 20 minutes.', x + 2, b + (G ? 74 : 56), { t: 16, max: w }); return b + (G ? 110 : 92); };
   if (G) { p.plaques = [[62, 58, 856, 694], [950, 58, 432, 694]]; choix(988, 80, 356, 54); p.lien('lancer', 'Lancer la bataille', 'Lancer la bataille', 1166, 604, 46, () => a.lancer(), { encre: 'bleuFonce', align: 'center', entoure: true }).lien('retour', 'Retour', 'Retour', 990, 692, 26, () => a.aller('accueil')); }
   else { p.plaques = [[28, 28, 664, 560], [28, 624, 664, 628]]; const b = choix(66, 652, 580, 46); p.lien('lancer', 'Lancer la bataille', 'Lancer la bataille', 360, Math.min(b + 18, 1110), 46, () => a.lancer(), { encre: 'bleuFonce', align: 'center', entoure: true }).lien('retour', 'Retour', 'Retour', 66, 1192, 28, () => a.aller('accueil')); }
   return p;

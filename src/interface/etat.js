@@ -34,6 +34,12 @@ export class Etat {
   }
   #oublier(i) { this.missionDe.delete(i); }
 
+  /** La bataille est finie : plus rien n'arrivera. Chacun s'arrête où il est, sans courir sur place, et n'a plus d'ordre. */
+  calmer() {
+    const bas = [POSE.accroupi, POSE.genou, POSE.viseBas]; this.missions.clear(); this.missionDe.clear();
+    for (let i = 0; i < this.n; i++) { this.ax[i] = this.bx[i] = this.x[i]; this.ay[i] = this.by[i] = this.y[i]; this.ac[i] = this.bc[i] = this.cap[i]; this.vitesse[i] = 0; if (!this.mort[i]) this.pose[i] = bas.includes(this.pose[i]) ? POSE.accroupi : POSE.debout; }
+  }
+
   lisser(maintenant) {
     const u = Math.min(1.25, (maintenant - this.recu) / Math.max(0.05, this.ecart));
     for (let i = 0; i < this.n; i++) {

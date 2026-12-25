@@ -1,11 +1,11 @@
 // Ce que chaque camp voit : une grille de 2 m. 0 : caché, 1 : vu de loin, 2 : vu de près (ou d'un
 // observatoire), jusqu'au fond des tranchées.
 
-import { LARGEUR, HAUTEUR } from '../commun/terrain.js';
+import { LARGEUR, HAUTEUR, quandSecteur } from '../commun/terrain.js';
 import { VUE } from '../commun/regles.js';
 
 export const PAS_VUE = 2;
-export const VX = Math.ceil(LARGEUR / PAS_VUE), VY = Math.ceil(HAUTEUR / PAS_VUE);
+export let VX, VY; quandSecteur(() => { VX = Math.ceil(LARGEUR / PAS_VUE); VY = Math.ceil(HAUTEUR / PAS_VUE); });
 
 // Assez de rayons pour qu'il n'y ait pas de trou entre deux. Un observatoire voit loin et souvent
 // seul : il lui en faut davantage.

@@ -1,10 +1,11 @@
 // Le décor : tout ce qui habille les tranchées et le no man's land. Placé au hasard, mais toujours pareil.
 
 import * as THREE from 'three';
-import { LARGEUR, HAUTEUR, POSTES, POSITIONS, procheSurLigne, trancheesDeDepart } from '../commun/terrain.js';
-import { FERME, ECHELLE } from '../commun/carte.js';
+import { AIRE, FERMES, LARGEUR, HAUTEUR, POSTES, POSITIONS, procheSurLigne, trancheesDeDepart } from '../commun/terrain.js';
 import { creerAlea, relief } from '../commun/alea.js';
 import { geometrie, voiler } from './ressources.js';
+
+const CAPACITE = 2600;                            // pièces de chaque sorte pour les tranchées creusées en cours de partie
 
 export class Decor {
   constructor(terrain, T, M, qualite) {
@@ -49,25 +50,25 @@ export class Decor {
   }
 
   #champ(lignes) {
-    const { terrain: T, alea: A } = this, libre = (x, y, m) => lignes.every((t) => procheSurLigne(t.points, x, y).d > m) && POSTES.every((p) => Math.hypot(p.x - x, p.y - y) > 12) && Math.hypot(x - FERME.x * ECHELLE, y - FERME.y * ECHELLE) > 13;
+    const { terrain: T, alea: A } = this, libre = (x, y, m) => lignes.every((t) => procheSurLigne(t.points, x, y).d > m) && POSTES.every((p) => Math.hypot(p.x - x, p.y - y) > 12) && FERMES.every((f) => Math.hypot(x - f.x, y - f.y) > 13);
     let n = 0;
-    for (let e = 0; e < 900 && n < 74; e++) {
+    for (let e = 0; e < 900 * AIRE && n < 74 * AIRE; e++) {
       const x = 4 + A() * (LARGEUR - 8), y = 4 + A() * (HAUTEUR - 8), centre = Math.abs(y / HAUTEUR - 0.5);
       if (!libre(x, y, 4.5) || relief(x / 40, y / 40, 2, 8) < 0.42 || (centre < 0.24 && A() < 0.55)) continue;
       n++; this.mettre('arbre' + (centre < 0.24 ? [1, 3, 3, 4, 0][Math.floor(A() * 5)] : Math.floor(A() * 5)), x, T.sol(x, y) - 0.05, y, A() * 6.3, 0.85 + A() * 0.6, (A() - 0.5) * 0.18);
     }
-    for (let e = 0; e < 300; e++) { const x = A() * LARGEUR, y = A() * HAUTEUR; if (libre(x, y, 2.6)) this.mettre('rocher' + (e % 3), x, T.sol(x, y) - 0.06, y, A() * 6.3, 0.35 + A() * A() * 1.7); }
-    for (let e = 0; e < 26; e++) { const x = 20 + A() * (LARGEUR - 40), y = HAUTEUR * (0.32 + A() * 0.36); if (libre(x, y, 5)) this.mettre(['caisse', 'roue', 'douilles', 'sac', 'echelle'][e % 5], x, T.sol(x, y) + (e % 5 === 4 ? 0.12 : 0.02), y, A() * 6.3, 1.1, e % 5 === 4 ? 1.45 : (A() - 0.5) * 0.3); }
+    for (let e = 0; e < 300 * AIRE; e++) { const x = A() * LARGEUR, y = A() * HAUTEUR; if (libre(x, y, 2.6)) this.mettre('rocher' + (e % 3), x, T.sol(x, y) - 0.06, y, A() * 6.3, 0.35 + A() * A() * 1.7); }
+    for (let e = 0; e < 26 * AIRE; e++) { const x = 20 + A() * (LARGEUR - 40), y = HAUTEUR * (0.32 + A() * 0.36); if (libre(x, y, 5)) this.mettre(['caisse', 'roue', 'douilles', 'sac', 'echelle'][e % 5], x, T.sol(x, y) + (e % 5 === 4 ? 0.12 : 0.02), y, A() * 6.3, 1.1, e % 5 === 4 ? 1.45 : (A() - 0.5) * 0.3); }
   }
 
   #batiments() {
-    const T = this.terrain, x = FERME.x * ECHELLE, y = FERME.y * ECHELLE; this.mettre('ferme', x, T.hauteur(x, y), y);
+    const T = this.terrain; for (const f of FERMES) this.mettre('ferme', f.x, T.hauteur(f.x, f.y), f.y, f.retournee ? Math.PI : 0);
     POSTES.forEach((p, c) => { const s = c === 0 ? 1 : -1, y2 = p.y + s * 4.6; this.mettre('poste', p.x, T.hauteur(p.x, y2) - 0.10, y2, c === 0 ? Math.PI : 0, 1.12); this.mettre('mat', p.x + 4.6, T.sol(p.x + 4.6, p.y + s * 1.5), p.y + s * 1.5, 0, 1.25); });
     POSITIONS.forEach((p) => { const q = this.#pied(p); this.mettre('mat', q.x, T.sol(q.x, q.y), q.y, 0, 1.15); });
   }
 
   /** Le mât d'une position : au centre, sauf pour le cratère (au bord) et la ferme (dans la cour). */
-  #pied(p) { return p.nom === 'Grand cratère' ? { x: p.x, y: p.y + 11.6 } : p.nom === 'Ferme' ? { x: p.x - 2.4, y: p.y + 1.2 } : { x: p.x, y: p.y }; }
+  #pied(p) { const s = p.retourne ? -1 : 1; return p.type === 1 ? { x: p.x, y: p.y + p.rayon * 0.895 } : p.type === 2 ? { x: p.x - 2.4 * s, y: p.y + 1.2 * s } : { x: p.x, y: p.y }; }
 
   // --- ce qui change ----------------------------------------------------------------------------
 
@@ -103,10 +104,10 @@ export class Decor {
   }
 
   /** Les tranchées creusées pendant la partie s'équipent au fur et à mesure. */
-  #nouvelles() { this.nv = {}; for (const k of ['caillebotis', 'coffrage0', 'parapet0', 'parapet1', 'sac']) this.nv[k] = { m: this.#instancier(k, [], 900), n: 0 }; this.equipe = new Map(); }
+  #nouvelles() { this.nv = {}; for (const k of ['caillebotis', 'coffrage0', 'parapet0', 'parapet1', 'sac']) this.nv[k] = { m: this.#instancier(k, [], CAPACITE), n: 0 }; this.equipe = new Map(); }
 
   #poser(k, x, h, y, cap, incl, sens = null) {
-    const q = this.nv[k], p = { nom: k, x, y, ...sens, m: q.m, i: q.n }; if (q.n >= 900 || !this.#tient(p)) return;
+    const q = this.nv[k], p = { nom: k, x, y, ...sens, m: q.m, i: q.n }; if (q.n >= CAPACITE || !this.#tient(p)) return;
     q.m.setMatrixAt(q.n++, new THREE.Matrix4().compose(new THREE.Vector3(x, h, y), new THREE.Quaternion().setFromEuler(new THREE.Euler(incl, cap, 0, 'YXZ')), new THREE.Vector3(1, 1, 1))); q.m.count = q.n; q.m.instanceMatrix.needsUpdate = true; this.pieces.push(p);
   }
 

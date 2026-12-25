@@ -1,7 +1,7 @@
 // La bataille calculée. Aucun affichage ici : le même code peut tourner dans la page, dans un
 // processus à part ou sur un serveur. Tout entre par recevoir(), tout sort par les événements.
 
-import { Terrain, LARGEUR, HAUTEUR, POSTES, POSITIONS } from '../commun/terrain.js';
+import { Terrain, LARGEUR, HAUTEUR, POSTES, POSITIONS, choisirSecteur, quandSecteur, secteurPour, trancheesDeDepart } from '../commun/terrain.js';
 import { creerAlea, borner } from '../commun/alea.js';
 import * as R from '../commun/regles.js';
 import { Vision } from './vision.js';
@@ -12,12 +12,12 @@ import { penser } from './combat.js';
 
 export const ETAT = { repos: 0, marche: 1, assaut: 2, cache: 3, creuse: 4, fuite: 5, mort: 6, genie: 7 };
 
-const PAS_H = 4, HX = Math.ceil(LARGEUR / PAS_H), HY = Math.ceil(HAUTEUR / PAS_H);
+const PAS_H = 4; let HX, HY; quandSecteur(() => { HX = Math.ceil(LARGEUR / PAS_H); HY = Math.ceil(HAUTEUR / PAS_H); });
 
 export class Bataille {
   /** duree : limite en minutes. Sans elle, on se bat jusqu'à la prise d'un poste ou au dernier homme. */
   constructor({ soldats = 100, duree = 0, graine = 1 } = {}) {
-    this.parCamp = soldats; this.n = soldats * 2; this.duree = duree > 0 ? duree * 60 : Infinity; this.prevue = (duree > 0 ? duree : R.ESTIMATION) * 60;
+    choisirSecteur(secteurPour(soldats)); this.parCamp = soldats; this.n = soldats * 2; this.duree = duree > 0 ? duree * 60 : Infinity; this.prevue = (duree > 0 ? duree : R.ESTIMATION) * 60;
     this.alea = creerAlea(graine * 7919 + 17);
     this.terrain = new Terrain();
     this.vision = [new Vision(this.terrain), new Vision(this.terrain)];
@@ -29,10 +29,10 @@ export class Bataille {
     this.creuse = [0, 0]; this.pertes = [0, 0];
     this.positions = POSITIONS.map((p) => ({ ...p, tenu: -1, progres: 0 }));
     this.prise = [0, 0];                       // prise[c] : avancée de l'ennemi sur le poste du camp c
-    this.alertes = new Map(); this.fuyards = [0, 0];
+    this.alertes = new Map();
 
     const n = this.n, f = () => new Float32Array(n);
-    this.x = f(); this.y = f(); this.cap = f(); this.vie = f().fill(100); this.moral = f().fill(100); this.stress = f();
+    this.x = f(); this.y = f(); this.cap = f(); this.vie = f().fill(100); this.stress = f();
     this.recharge = f(); this.butX = f(); this.butY = f(); this.discret = new Uint8Array(this.n); this.vers = new Array(this.n).fill(null); this.calme = f().fill(20); this.minuterie = f(); this.lent = f(); this.elan = f();
     this.etat = new Uint8Array(n); this.pose = new Uint8Array(n); this.arrive = new Uint8Array(n).fill(1); this.fini = new Uint8Array(n);
     this.vu = new Uint8Array(n); this.stock = new Uint8Array(n).fill(R.PIEGER.stock); this.bouge = new Uint8Array(n);
@@ -59,8 +59,8 @@ export class Bataille {
 
   #deployer() {
     for (const c of [0, 1]) {
-      const lignes = [...this.terrain.tranchees.values()].filter((t) => t.camp === c), N = this.parCamp, d = this.debut(c);
-      const premiers = Math.round(N * 0.74); let k = 0;
+      const N = this.parCamp, d = this.debut(c), noms = trancheesDeDepart().filter((t) => t.camp === c).map((t) => t.nom), lignes = [...this.terrain.tranchees.values()].filter((t) => t.camp === c).filter((_, i) => noms[i].endsWith('ligne')); let k = 0;
+      const parts = lignes.length > 2 ? [0.5, 0.32] : [0.74];      // la dernière ligne prend le reste
       const poser = (t, nb, marge) => {
         nb = Math.min(nb, t.ech.length - 2 * marge);
         for (let i = 0; i < nb; i++, k++) {
@@ -68,10 +68,14 @@ export class Bataille {
           this.x[j] = x + (this.alea() - 0.5) * 0.6; this.y[j] = y + (this.alea() - 0.5) * 0.6; this.prendrePlace(j, 3);
         }
       };
-      poser(lignes[0], premiers, 6); poser(lignes[1], N - k, 4);
-      for (; k < N; k++) {                     // le trop-plein attend derrière la seconde ligne
-        const j = d + k; this.x[j] = LARGEUR * 0.5 + ((k % 40) - 20) * 2.4;
-        this.y[j] = borner(POSTES[c].y + this.avant(c) * (Math.floor(k / 40) % 8 * 2.2 - 9), 4, HAUTEUR - 4);
+      lignes.forEach((t, i) => poser(t, i < parts.length ? Math.round(N * parts[i]) : N - k, i ? 4 : 6));
+      // S'il en reste, ils attendent en rangs autour du poste, derrière la seconde ligne : jamais deux hommes au même endroit.
+      const p = POSTES[c], a = this.avant(c), large = Math.max(40, Math.ceil((N - k) / 11)), t = this.terrain;
+      for (let r = 0, q = 0; k < N; q++) {
+        if (q >= large) { q = 0; r++; }
+        const x = borner(p.x, large * 1.2 + 4, LARGEUR - large * 1.2 - 4) + (q - (large - 1) / 2) * 2.4, y = p.y - a * (19 - r * 2.2); if (r > 40) throw new Error('Trop de soldats pour ce secteur');
+        if (y < 3 || y > HAUTEUR - 3 || Math.hypot(x - p.x, y - p.y) < 8 || t.profondeur(x, y) > 0.1 || t.fil[t.case(x, y)] || t.mur[t.case(x, y)]) continue;
+        this.x[d + k] = x; this.y[d + k] = y; k++;
       }
       for (let j = d; j < d + N; j++) { this.cap[j] = c === 0 ? -Math.PI / 2 : Math.PI / 2; this.butX[j] = this.x[j]; this.butY[j] = this.y[j]; this.recharge[j] = this.alea() * 3; }
     }
@@ -142,7 +146,7 @@ export class Bataille {
   #regarder(c) {
     const v = this.vision[c], a = this.debut(c), b = this.debut(1 - c); v.commencer();
     for (let i = a; i < a + this.parCamp; i++) if (this.etat[i] !== ETAT.mort) v.guetteur(this.x[i], this.y[i], this.haut(i) + 0.15);
-    this.positions.forEach((p, k) => { if (p.tenu === c) v.guetteur(p.x, p.y, this.terrain.hauteur(p.x, p.y) + (k === 1 ? 7 : 11), R.POSITION.vue[k], R.POSITION.vue[k]); });
+    this.positions.forEach((p) => { if (p.tenu === c) v.guetteur(p.x, p.y, this.terrain.hauteur(p.x, p.y) + (p.type === 1 ? 7 : 11), R.POSITION.vue[p.type], R.POSITION.vue[p.type]); });
     for (let i = b; i < b + this.parCamp; i++) {
       if (this.etat[i] === ETAT.mort) { this.vu[i] = 0; continue; }
       this.vu[i] = this.vuJusqua[i] > this.tick || this.estVu(i, v.voit(this.x[i], this.y[i])) ? 1 : 0;
@@ -197,7 +201,7 @@ export class Bataille {
     const c = this.chemin[i]; if (!c) return [this.butX[i], this.butY[i]];
     for (let e = this.etape[i]; e < c.length - 2; this.etape[i] = e += 2) {      // on coupe le virage, sauf s'il fait passer dans les fils
       const dx = this.x[i] - c[e], dy = this.y[i] - c[e + 1], d = Math.hypot(dx, dy);
-      if (this.discret[i]) { if (d < 0.6 || (d < 2.2 && dx * (c[e + 2] - c[e]) + dy * (c[e + 3] - c[e + 1]) > 0)) continue; break; }      // en tranchée : au point, ou dépassé
+      if (this.discret[i]) { if (d < 0.6 || (d < 2.2 && dx * (c[e + 2] - c[e]) + dy * (c[e + 3] - c[e + 1]) > 0 && !this.chemins.mure(this.x[i], this.y[i], c[e + 2], c[e + 3]))) continue; break; }      // en tranchée : au point, ou dépassé, sans sauter une porte
       if (d > 1.4 || (d > 0.5 && !this.chemins.libre(this.x[i], this.y[i], c[e + 2], c[e + 3]))) break;
     }
     return [c[this.etape[i]], c[this.etape[i] + 1]];
@@ -249,7 +253,6 @@ export class Bataille {
     const c = this.camp(i); quitterMission(this, i); this.liberer(i);
     this.etat[i] = ETAT.mort; this.pose[i] = R.POSE.mort; this.vie[i] = 0; this.cible[i] = -1; this.pertes[c]++;
     this.evenements.push({ e: 'mort', i, x: this.x[i], y: this.y[i] });
-    this.voisins(this.x[i], this.y[i], 10, (k) => { if (this.camp(k) === c) { this.moral[k] -= R.MORAL.mort * (this.terrain.abri(this.x[k], this.y[k]) > 0.5 ? 0.6 : 1); this.calme[k] = 0; } });
     if (this.pertes[c] >= this.parCamp) this.terminer(1 - c, 'aneanti');
   }
 
@@ -268,7 +271,7 @@ export class Bataille {
       let force = 0;
       for (const i of m.membres) if (this.etat[i] === ETAT.creuse && m.poste && m.poste.has(i)) {
         const k = m.poste.get(i), [x, y] = t.ech[k];
-        if (Math.hypot(this.x[i] - x, this.y[i] - y) < 2.2 && !(this.stress[i] > R.STRESS.plie)) this.#piocher(t, k, R.CREUSER * R.DT, m), force++;
+        if (Math.hypot(this.x[i] - x, this.y[i] - y) < 2.2) this.#piocher(t, k, R.CREUSER * R.DT, m), force++;
       }
       m.force = force;
     }
@@ -328,8 +331,6 @@ export class Bataille {
     for (const c of [0, 1]) {
       const p = POSTES[c], pres = this.#compter(p.x, p.y, 26);
       if (pres[1 - c] > 0) this.alerter(c, 'poste', 'Ton poste est menacé', p.x, p.y);
-      if (this.fuyards[c] >= Math.max(5, this.parCamp * 0.06)) { this.alerter(c, 'fuite', 'Des soldats reculent', ...this.dernierFuyard); this.fuyards[c] = 0; }
-      if (this.tick % 100 === 2) this.fuyards[c] = 0;
     }
   }
 

@@ -14,7 +14,7 @@ Deux commandants s’affrontent en temps réel, chacun derrière sa ligne de tra
 | Rythme | Temps réel, sans pause |
 | Camps | Les deux ont leur ligne et cherchent à percer |
 | Tranchées | Petit réseau de départ, que chaque joueur prolonge comme il veut |
-| Troupes | 100 par camp au début, sans renforts. Nombre à ajuster ensuite, jusqu’à 1000 |
+| Troupes | 100 par camp au début, sans renforts. Au choix ensuite, de 50 à 1000 par camp |
 | Contrôle | N’importe quel nombre de soldats, de 1 à tous, avec les mêmes ordres |
 | Durée | Environ 20 minutes, sans limite de temps |
 | Style | Pierre calcaire taillée, outils d’époque, craie bleue pour toi et rouge pour l’ennemi |
@@ -104,7 +104,7 @@ Il contient une carte, 100 soldats par camp, un seul type de soldat et quatre or
 
 1. Terrain 3D, caméra inclinable et 200 soldats affichés
 2. Sélection de 1 à 100 soldats et ordre « aller »
-3. Tirs, abris et fuite sous le feu
+3. Tirs et abris. Seuls des isolés (3 ou moins), à découvert et sous le feu, se replient
 4. Creusement des tranchées
 5. IA adverse et condition de victoire
 6. Réglage du nombre de soldats, en montant vers 1000

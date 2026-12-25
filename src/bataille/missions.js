@@ -6,13 +6,12 @@ import { LARGEUR, HAUTEUR, echantillonner, procheSurLigne } from '../commun/terr
 import { borner } from '../commun/alea.js';
 import * as R from '../commun/regles.js';
 
-const LONGUEUR_MAX = 160, ETAPES_MAX = 12;
 const nombre = (v) => typeof v === 'number' && Number.isFinite(v);
 
 // --- réception ------------------------------------------------------------------------------
 
 /** Vérifie et applique un message d'ordre : { type: 'ordre', ordre, soldats, x, y, suite, trace },
-    `rejoindre` à la place de `trace` pour aider à creuser une tranchée déjà prévue, ou { type: 'annuler', tranchee } pour abandonner une tranchée prévue. */
+    `traces` pour creuser plusieurs tranchées d'un coup, `rejoindre` à la place de `trace` pour aider à creuser une tranchée déjà prévue, ou { type: 'annuler', tranchee } pour abandonner une tranchée prévue. */
 export function recevoirOrdre(b, camp, msg) {
   if (msg && msg.type === 'annuler') return annulerTranchee(b, camp, msg.tranchee);
   if (!msg || msg.type !== 'ordre' || !R.ORDRES.includes(msg.ordre)) return { erreur: 'Ordre inconnu.' };
@@ -24,15 +23,47 @@ export function recevoirOrdre(b, camp, msg) {
     const t = b.terrain.tranchees.get(msg.rejoindre); if (!t || t.camp !== camp || !t.prevue) return { erreur: 'Cette tranchée n’est plus à creuser.' };
     etape.tranchee = t; [etape.x, etape.y] = t.ech[t.ech.length - 1]; if (!msg.suite && renforcer(b, soldats, t)) return { ok: true, tranchee: t.id };
   } else if (msg.ordre === 'creuser') {
-    const trace = (Array.isArray(msg.trace) ? msg.trace : []).slice(0, 400).filter((p) => Array.isArray(p) && nombre(p[0]) && nombre(p[1])).map(([x, y]) => [borner(x, 2, LARGEUR - 2), borner(y, 2, HAUTEUR - 2)]);
-    const ech = trace.length >= 2 ? echantillonner(trace).slice(0, LONGUEUR_MAX) : [];
-    if (ech.length < 2) return { erreur: 'La tranchée est trop courte.' };
-    etape.tranchee = b.ajouterTranchee(camp, ech, soldats.length === 1 ? 1.5 : soldats.length >= 40 ? 2.2 : 1.8);
+    const liste = (Array.isArray(msg.traces) ? msg.traces : [msg.trace]).map(lireTrace).filter((l) => l.length > 1);
+    if (!liste.length) return { erreur: 'La tranchée est trop courte.' };
+    if (liste.length > 1) return creuserPlusieurs(b, camp, soldats, liste, !!msg.suite);
+    const [ech] = liste; etape.tranchee = b.ajouterTranchee(camp, ech, largeur(soldats.length));
     [etape.x, etape.y] = ech[ech.length - 1];
   }
   if (msg.suite) ajouterEtape(b, camp, soldats, etape);
   else commencer(b, creerMission(b, camp, soldats, [etape]));
   return { ok: true, tranchee: etape.tranchee ? etape.tranchee.id : undefined };
+}
+
+const largeur = (n) => (n === 1 ? 1.5 : n >= 40 ? 2.2 : 1.8);
+/** Un tracé reçu : vérifié, ramené dans le secteur, découpé tous les mètres. */
+function lireTrace(trace) {
+  const l = (Array.isArray(trace) ? trace : []).filter((p) => Array.isArray(p) && nombre(p[0]) && nombre(p[1])).map(([x, y]) => [borner(x, 2, LARGEUR - 2), borner(y, 2, HAUTEUR - 2)]); return l.length >= 2 ? echantillonner(l) : [];
+}
+
+const versTranchee = (t) => ({ type: 'creuser', x: t.ech[t.ech.length - 1][0], y: t.ech[t.ech.length - 1][1], tranchee: t });
+/** Plusieurs tranchées d'un seul ordre, autant qu'on veut. La troupe se partage en équipes d'au moins deux, selon la
+    longueur, chacun vers la plus proche. Une équipe qui a fini passe à une tranchée où personne n'est encore, sinon va
+    aider les autres, puis revient se poster dans la sienne. Trop peu d'hommes, ou un ordre « ensuite » : l'une après l'autre. */
+function creuserPlusieurs(b, camp, soldats, liste, suite) {
+  const n = soldats.length, k = suite ? 1 : Math.min(liste.length, Math.floor(n / 2)), total = liste.slice(0, k).reduce((s, l) => s + l.length, 0), parts = k > 1 ? liste.slice(0, k).map((l) => Math.max(2, Math.floor(n * l.length / total))) : [];
+  if (k > 1) { let reste = n - parts.reduce((s, v) => s + v, 0); for (let q = 0; reste; q = (q + 1) % k) { if (reste > 0) { parts[q]++; reste--; } else if (parts[q] > 2) { parts[q]--; reste++; } } }
+  const T = liste.map((ech, q) => b.ajouterTranchee(camp, ech, largeur(k > 1 ? parts[q] || 2 : n)));
+  if (suite) for (const t of T) ajouterEtape(b, camp, soldats, versTranchee(t));
+  else if (k < 2) commencer(b, creerMission(b, camp, soldats, T.map(versTranchee)));
+  else {
+    // Chaque couple soldat-tranchée tient dans un seul nombre, la distance d'abord : le tri reste rapide même à 1000 soldats.
+    const equipe = parts.map(() => []), pris = new Uint8Array(n), couples = new Float64Array(n * k); for (let i = 0; i < n; i++) for (let q = 0; q < k; q++) couples[i * k + q] = Math.round(Math.hypot(b.x[soldats[i]] - T[q].ech[0][0], b.y[soldats[i]] - T[q].ech[0][1]) * 10) * n * k + i * k + q;
+    for (const c of couples.sort()) { const r = c % (n * k), q = r % k, i = (r - q) / k; if (!pris[i] && equipe[q].length < parts[q]) { pris[i] = 1; equipe[q].push(soldats[i]); } }
+    equipe.forEach((l, q) => { const m = creerMission(b, camp, l, [versTranchee(T[q])]); m.sienne = T[q]; m.ensemble = T; commencer(b, m); });
+  }
+  return { ok: true, tranchee: T[0].id, tranchees: T.map((t) => t.id) };
+}
+
+/** La prochaine tranchée du même ordre pour une équipe qui a fini : d'abord celles où personne n'est, puis la plus proche. */
+function resteACreuser(b, m, finie) {
+  const i = [...m.membres][0]; if (i === undefined) return null; const prises = new Set([...b.missions.values()].filter((o) => o !== m).map((o) => o.tranchee)); let r = null, dr = Infinity;
+  for (const t of m.ensemble) if (t !== finie && t.prevue) { const d = Math.hypot(b.x[i] - t.ech[0][0], b.y[i] - t.ech[0][1]) + (prises.has(t) ? 1e6 : 0); if (d < dr) { dr = d; r = t; } }
+  return r;
 }
 
 /** Ajoute des soldats au groupe qui creuse déjà : ils se partagent le même chantier. Faux si personne n'y est,
@@ -66,13 +97,13 @@ function ajouterEtape(b, camp, soldats, etape) {
   for (const i of soldats) { const m = b.mission[i]; if (!par.has(m)) par.set(m, []); par.get(m).push(i); }
   if (par.size === 1) {
     const m = b.mission[soldats[0]];
-    if (m && m.membres.size === soldats.length) { if (m.etapes.length < ETAPES_MAX) { m.etapes.push(etape); m.change = true; } return; }
+    if (m && m.membres.size === soldats.length) { m.etapes.push(etape); m.change = true; return; }
   }
   // La sélection mélange plusieurs groupes : chacun finit ce qu'il fait, puis suit la nouvelle étape.
   for (const [m, l] of par) {
     if (!m) { commencer(b, creerMission(b, camp, l, [etape])); continue; }
     if (m.membres.size === l.length) { m.etapes.push(etape); m.change = true; continue; }
-    const n = { ...m, id: b.prochaineMission++, etapes: [...m.etapes.slice(0, ETAPES_MAX - 1), etape], membres: new Set(l), breches: [], change: true, placer: true };
+    const n = { ...m, id: b.prochaineMission++, etapes: [...m.etapes, etape], membres: new Set(l), breches: [], change: true, placer: true };
     for (const i of l) { m.membres.delete(i); b.mission[i] = n; }
     m.change = true; b.missions.set(n.id, n);
   }
@@ -88,7 +119,7 @@ export function quitterMission(b, i) {
 function dissoudre(b, m) {
   b.missions.delete(m.id); (b.missionsFinies ||= []).push(m);
   const autres = [...b.missions.values()];
-  for (const e of m.etapes) if (e.tranchee && e.tranchee.prevue && !autres.some((a) => a.etapes.some((o) => o.tranchee === e.tranchee))) { e.tranchee.prevue = false; e.tranchee.change = true; }
+  for (const t of new Set([...m.etapes.map((e) => e.tranchee), ...(m.ensemble || [])])) if (t && t.prevue && !autres.some((a) => (a.ensemble && a.ensemble.includes(t)) || a.etapes.some((o) => o.tranchee === t))) { t.prevue = false; t.change = true; }
 }
 
 // --- déroulement --------------------------------------------------------------------------------
@@ -151,8 +182,9 @@ function garnir(b, l, t, camp) {
 /** Passe à l'étape suivante, ou rend leur liberté aux soldats, qui s'abritent tout près. */
 function terminerEtape(b, m) {
   const e = m.etapes[m.courant]; m.courant++;
+  const suivante = m.ensemble && m.ensemble.includes(e.tranchee) && resteACreuser(b, m, e.tranchee); if (suivante) m.etapes.splice(m.courant, 0, versTranchee(suivante));
   if (m.courant < m.etapes.length) { return commencer(b, m); }
-  const l = [...m.membres]; if (e.type === 'creuser') garnir(b, l, e.tranchee, m.camp);
+  const l = [...m.membres]; if (e.type === 'creuser') garnir(b, l, m.sienne || e.tranchee, m.camp);
   for (const i of l) {
     b.mission[i] = null; b.fini[i] = 0;
     if (b.etat[i] === ETAT.cache) continue;

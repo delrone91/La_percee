@@ -26,7 +26,7 @@ export function assaut({ n, y0 = 188, x = 158, renfort = 0, graine = 1, soldats 
   for (let t = 0; t < 1200 && !b.fin; t++) {
     b.avancer();
     if (t % 5) continue;
-    let nous = 0, eux = 0; b.voisins(x, 81, 16, (i) => { if (b.etat[i] !== ETAT.fuite) b.camp(i) ? eux++ : nous++; });
+    let nous = 0, eux = 0; b.voisins(x, 81, 16, (i) => { b.camp(i) ? eux++ : nous++; });
     if (nous >= Math.max(6, n * 0.15) && nous >= eux * 2) return { perce: true, temps: t / 10, pertes: b.pertes[0], tues: b.pertes[1] };
     if (!l.some((i) => b.etat[i] === ETAT.assaut)) break;
   }

@@ -14,7 +14,8 @@ export async function charger(source = RACINE) {
 }
 
 /** Le terrain, tel que la page le dessine. */
-export function carte({ T }) {
+export function carte({ T }, soldats = 100) {
+  T.choisirSecteur?.(T.secteurPour(soldats));
   const t = new T.Terrain(), l = Math.floor(T.LARGEUR), h = Math.floor(T.HAUTEUR), relief = new Int16Array(l * h); for (let y = 0; y < h; y++) for (let x = 0; x < l; x++) relief[y * l + x] = Math.round(t.hauteur(x, y) * 100);
   const p2 = (v) => +v.toFixed(2); return {
     l: T.LARGEUR, h: T.HAUTEUR, rl: l, rh: h, relief: b64(relief), murs: t.murs.map((m) => m.map(p2)), mares: t.mares.map((m) => [p2(m.x), p2(m.y), p2(m.r)]), fils: t.barbeles.map((f) => [p2(f.x), p2(f.y), +f.angle.toFixed(3), f.camp]),

@@ -3,9 +3,9 @@
 // raisonnable (environ quatre fois la ligne droite), en suivant leur axe. Une grande troupe partage un
 // même plan, calculé une seule fois depuis le but.
 
-import { LARGEUR, HAUTEUR } from '../commun/terrain.js';
+import { LARGEUR, HAUTEUR, quandSecteur } from '../commun/terrain.js';
 
-const PAS = 2, CX = Math.ceil(LARGEUR / PAS), CY = Math.ceil(HAUTEUR / PAS), N = CX * CY;
+const PAS = 2; let CX, CY, N; quandSecteur(() => { CX = Math.ceil(LARGEUR / PAS); CY = Math.ceil(HAUTEUR / PAS); N = CX * CY; });
 const EN_TRANCHEE = 0.42, A_DECOUVERT = 1.7, PLANS = 8;
 const VOISINS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
 

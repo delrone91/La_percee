@@ -1,4 +1,5 @@
-// Ce que fait chaque soldat : ses réflexes, son tir, son courage.
+// Ce que fait chaque soldat : ses réflexes et son tir. Sous le feu, on se baisse et on vise moins bien
+// (`stress`), mais on obéit toujours. Seuls des isolés, à découvert, courent se mettre à l'abri.
 
 import { ETAT } from './bataille.js';
 import { ligneDeTir } from './vision.js';
@@ -6,18 +7,16 @@ import { quitterMission } from './missions.js';
 import { franchir } from './franchir.js';
 import * as R from '../commun/regles.js';
 
-const { POSE, STRESS, MORAL, TIR, ABRI, MELEE, VITESSE, DT } = R;
+const { POSE, STRESS, PEUR, TIR, ABRI, MELEE, VITESSE, DT } = R;
 
 export function penser(b, i) {
   const c = b.camp(i), abri = b.terrain.abri(b.x[i], b.y[i]);
   b.stress[i] = Math.max(0, b.stress[i] - STRESS.baisse * DT * (abri > 0.5 ? 1.4 : 1));
   b.calme[i] += DT; b.recharge[i] -= DT;
   if (b.elan[i] > 0) b.elan[i] -= DT;
-  if (b.calme[i] > 5) b.moral[i] = Math.min(100, b.moral[i] + MORAL.calme * DT * (abri > 0.5 ? 1.6 : 1));
 
-  if (b.etat[i] !== ETAT.fuite && b.moral[i] < MORAL.rupture * (b.etat[i] === ETAT.assaut ? 0.5 : 1)) fuir(b, i, c);
+  if ((b.tick + i) % 5 === 3 && isole(b, i, c, abri)) fuir(b, i, c);
   if ((b.tick + i) % 5 === 0) viser(b, i, c);
-  if ((b.tick + i) % 5 === 2 && b.etat[i] !== ETAT.fuite && b.etat[i] !== ETAT.assaut) subirChoc(b, i, c);
   if (corpsACorps(b, i, c)) return;
 
   switch (b.etat[i]) {
@@ -27,16 +26,26 @@ export function penser(b, i) {
     case ETAT.cache: return seCache(b, i);
     case ETAT.creuse: return creuse(b, i);
     case ETAT.genie: return genie(b, i);
-    case ETAT.fuite: return enFuite(b, i, abri);
+    case ETAT.fuite: return enFuite(b, i);
   }
 }
 
-function subirChoc(b, i, c) {
-  let eux = 0, nous = 0;
-  b.voisins(b.x[i], b.y[i], R.CHOC.rayon, (k) => { if (b.camp(k) === c) { if (b.etat[k] !== ETAT.fuite) nous++; } else if (b.etat[k] === ETAT.assaut) eux++; });
-  if (eux < 3 || eux < nous * R.CHOC.rapport) return;
-  const f = Math.min(2, eux / (nous * R.CHOC.rapport)) * 0.5;
-  b.moral[i] -= R.CHOC.moral * f; b.stress[i] = Math.min(100, b.stress[i] + R.CHOC.stress * f); b.calme[i] = 0;
+// --- la peur des isolés ---------------------------------------------------------------------
+
+/** Trois hommes ou moins, à découvert, sous un feu nourri. */
+function isole(b, i, c, abri) {
+  if (b.etat[i] === ETAT.fuite || b.stress[i] < STRESS.plie || abri > 0.5) return false;
+  let n = 0; b.voisins(b.x[i], b.y[i], PEUR.rayon, (k) => { if (b.camp(k) === c) n++; }); return n <= PEUR.groupe;
+}
+/** Il court vers l'abri le plus proche, plutôt en arrière et plutôt une tranchée. */
+function fuir(b, i, c) {
+  quitterMission(b, i); b.liberer(i); b.etat[i] = ETAT.fuite; b.cible[i] = -1; const a = b.avant(c), x = b.x[i], y = b.y[i], P = b.places, k = P.meilleure(x, y, 80, (p, d) => d + (P.genre[p] === 'tranchee' ? 0 : 14) + Math.max(0, (P.y[p] - y) * a) * 3);
+  if (k >= 0) { b.occuper(i, k); b.versPoint(i, P.x[k], P.y[k]); } else b.versPoint(i, x, y - a * 40); b.alerter(c, 'isoles', 'Des hommes isolés se replient', x, y);
+}
+/** Arrivé et calmé, il attend de nouveaux ordres. */
+function enFuite(b, i) {
+  if (!b.arrive[i]) { b.marcher(i, VITESSE.fuite); b.pose[i] = POSE.course; return; }
+  b.pose[i] = POSE.accroupi; if (b.stress[i] < PEUR.calme) b.etat[i] = ETAT.repos;
 }
 
 // --- réflexes et ordres ------------------------------------------------------------------
@@ -53,15 +62,15 @@ function tenir(b, i, bas, precision = 1) {
   const c = b.cible[i];
   if (c < 0) { b.pose[i] = bas ? POSE.accroupi : POSE.debout; return; }
   b.pose[i] = bas ? POSE.viseBas : POSE.vise; b.tourner(i, b.x[c], b.y[c]);
-  if (b.recharge[i] <= 0 && !(b.stress[i] > STRESS.plie && b.alea() < 0.6)) tirer(b, i, c, precision);
+  if (b.recharge[i] <= 0) tirer(b, i, c, precision);
 }
 
 function enMarche(b, i) {
-  const m = b.mission[i], furtif = m && m.furtif, sousLeFeu = b.stress[i] > STRESS.plie;
+  const m = b.mission[i], furtif = m && m.furtif;
   if (b.arrive[i]) { b.fini[i] = 1; tenir(b, i, furtif || b.stress[i] > 25); return; }
   if (franchir(b, i)) return;
-  b.marcher(i, furtif ? VITESSE.furtif : sousLeFeu ? VITESSE.furtif : VITESSE.aller);
-  b.pose[i] = furtif || sousLeFeu ? POSE.furtif : POSE.marche;
+  b.marcher(i, furtif ? VITESSE.furtif : VITESSE.aller);
+  b.pose[i] = furtif ? POSE.furtif : POSE.marche;
 }
 
 function aLAssaut(b, i, abri) {
@@ -76,9 +85,8 @@ function aLAssaut(b, i, abri) {
     const k = proie - 1; b.marcher(i, VITESSE.attaquer * 1.08, b.x[k], b.y[k]); b.pose[i] = POSE.course; b.elan[i] = 1.5; return;
   }
   if (b.arrive[i]) { b.fini[i] = 1; return tenir(b, i, b.stress[i] > 40); }
-  if (b.stress[i] > STRESS.tientAssaut * 0.8 && abri > 0.3 && c >= 0) return tenir(b, i, true);   // plaqué dans un trou
   if (franchir(b, i)) return;
-  b.marcher(i, VITESSE.attaquer * (b.stress[i] > STRESS.plie ? 0.72 : 1)); b.elan[i] = 1.5; b.pose[i] = POSE.course;
+  b.marcher(i, VITESSE.attaquer); b.elan[i] = 1.5; b.pose[i] = POSE.course;
   if (c >= 0 && b.recharge[i] <= 0 && Math.hypot(b.x[c] - b.x[i], b.y[c] - b.y[i]) < 45) tirer(b, i, c, TIR.enMarche);
 }
 
@@ -92,26 +100,13 @@ function seCache(b, i) {
 
 function creuse(b, i) {                                   // ceux qui creusent ne tirent pas
   if (!b.arrive[i]) { b.marcher(i, VITESSE.aller); b.pose[i] = POSE.marche; return; }
-  b.pose[i] = b.stress[i] > STRESS.plie ? POSE.accroupi : POSE.creuse;
+  b.pose[i] = POSE.creuse;
 }
 
 function genie(b, i) {
   if (!b.arrive[i]) { const f = b.mission[i] && b.mission[i].furtif; b.marcher(i, f ? VITESSE.furtif : VITESSE.aller); b.pose[i] = f ? POSE.furtif : POSE.marche; return; }
   b.pose[i] = POSE.genou;
-  if (b.stress[i] < STRESS.plie) b.minuterie[i] -= DT;
-}
-
-function fuir(b, i, c) {
-  quitterMission(b, i); b.liberer(i); b.etat[i] = ETAT.fuite; b.cible[i] = -1; b.fuyards[c]++; b.dernierFuyard = [b.x[i], b.y[i]];
-  const a = b.avant(c), y0 = b.y[i], P = b.places;
-  const k = P.meilleure(b.x[i], y0, 75, (p, d) => (P.genre[p] === 'tranchee' ? 0 : 30) + d + Math.max(0, (P.y[p] - y0) * a) * 4 + ((P.y[p] - y0) * -a < 12 ? 14 : 0));
-  if (k >= 0) { b.occuper(i, k); b.versPoint(i, P.x[k], P.y[k]); } else b.versPoint(i, b.x[i], y0 - a * 40);
-}
-
-function enFuite(b, i, abri) {
-  if (!b.arrive[i]) { b.marcher(i, VITESSE.fuite); b.pose[i] = POSE.course; return; }
-  b.pose[i] = POSE.accroupi; b.moral[i] = Math.min(100, b.moral[i] + 4 * DT * (abri > 0.5 ? 1.5 : 1));
-  if (b.moral[i] > MORAL.retour) b.etat[i] = ETAT.repos;
+  b.minuterie[i] -= DT;
 }
 
 // --- tir -------------------------------------------------------------------------------------
@@ -144,10 +139,11 @@ function viser(b, i, c) {
 export function chanceDeToucher(b, i, k, precision = 1) {
   const d = Math.hypot(b.x[k] - b.x[i], b.y[k] - b.y[i]), abri = b.terrain.abri(b.x[k], b.y[k]);
   const dessus = b.terrain.hauteur(b.x[i], b.y[i]) - b.terrain.hauteur(b.x[k], b.y[k]) > 3 ? 0.75 : 1;
-  let p = (TIR.base * Math.exp(-d / TIR.chute) + TIR.plancher) * precision * (1 - abri * ABRI.protege * dessus);
-  if (b.etat[k] === ETAT.cache && b.arrive[k]) p *= ABRI.cache;
+  const loin = Math.min(1, Math.max(0, (d - ABRI.de) / (ABRI.a - ABRI.de))), garde = (v) => 1 - (1 - v) * loin;      // de près, ni l'abri ni la course ne protègent
+  let p = (TIR.base * Math.exp(-d / TIR.chute) + TIR.plancher) * precision * (1 - abri * ABRI.protege * dessus * loin);
+  if (b.etat[k] === ETAT.cache && b.arrive[k]) p *= garde(ABRI.cache);
   else if (abri < 0.5 && [POSE.accroupi, POSE.viseBas, POSE.furtif, POSE.genou].includes(b.pose[k])) p *= ABRI.accroupi;
-  if (b.bouge[k]) p *= ABRI.enMouvement;
+  if (b.bouge[k]) p *= garde(ABRI.enMouvement);
   return p * (1 - b.stress[i] / 170);
 }
 
@@ -158,7 +154,6 @@ function tirer(b, i, k, precision) {
   b.evenements.push({ e: 'tir', i, k, x0: b.x[i], y0: b.y[i], x1, y1, touche });
   if (Math.hypot(b.x[k] - b.x[i], b.y[k] - b.y[i]) < R.VUE.tireur) b.vuJusqua[i] = b.tick + 20;      // la lueur trahit le tireur
   b.voisins(b.x[k], b.y[k], 3, (v) => { if (b.camp(v) !== c) { b.stress[v] = Math.min(100, b.stress[v] + STRESS.coup * (v === k ? 1 : 0.6)); b.calme[v] = 0; } });
-  b.moral[k] -= MORAL.calme * 0.5;
   if (touche) b.blesser(k, TIR.degats[0] + b.alea() * (TIR.degats[1] - TIR.degats[0]));
   if (!touche || b.vivant(k)) b.alerter(1 - c, 'feu' + ((b.x[k] / 60) | 0), 'Tes soldats sont sous le feu', b.x[k], b.y[k]);
 }
@@ -174,7 +169,7 @@ function corpsACorps(b, i, c) {
   if (b.recharge[i] > MELEE.cadence) b.recharge[i] = MELEE.cadence * b.alea();
   if (b.recharge[i] > 0) return true;
   b.recharge[i] = MELEE.cadence * (0.8 + b.alea() * 0.4);
-  const p = MELEE.base * (b.elan[i] > 0 ? MELEE.charge : 1) * (b.stress[i] > STRESS.plie ? MELEE.sonne : 1) * (b.etat[k] === ETAT.creuse || b.etat[k] === ETAT.fuite ? 1.4 : 1);
+  const p = MELEE.base * (b.etat[k] === ETAT.creuse ? 1.4 : 1);
   b.evenements.push({ e: 'melee', i, x: b.x[i], y: b.y[i] }); b.vuJusqua[i] = b.vuJusqua[k] = b.tick + 15; b.vu[k] = 1;
   if (b.alea() < p) b.blesser(k, 60 + b.alea() * 60);
   b.alerter(1 - c, 'melee' + ((b.x[k] / 60) | 0), 'Corps à corps dans tes rangs', b.x[k], b.y[k]);

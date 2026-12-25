@@ -2,7 +2,7 @@
 // joueur, une fois par seconde. Son caractère change le moment et la force de ses attaques.
 
 import { creerAlea, borner } from '../commun/alea.js';
-import { LARGEUR, HAUTEUR, POSTES, trancheesDeDepart, procheSurLigne } from '../commun/terrain.js';
+import { LARGEUR, HAUTEUR, POSTES, trancheesDeDepart, procheSurLigne, quandSecteur } from '../commun/terrain.js';
 
 // Les moments sont des fractions de la durée prévue. sape : boyaux d'approche ; chantiers : tranchées creusées
 // en même temps ; tranchees : combien elle en creuse en tout.
@@ -14,15 +14,16 @@ const CARACTERES = {
 const long = (l) => l.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - l[i - 1][0], q[1] - l[i - 1][1]) : 0), 0);
 /** Un boyau en zigzag : un tir dans l'axe ne le prend pas en enfilade. */
 function zigzag(a, b, large) { const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.round(d / 9)), ux = (b.x - a.x) / (d || 1), uy = (b.y - a.y) / (d || 1), r = [[a.x, a.y]]; for (let k = 1; k < n; k++) { const c = k % 2 ? large : -large; r.push([a.x + ux * d * k / n - uy * c, a.y + uy * d * k / n + ux * c]); } r.push([b.x, b.y]); return r; }
-const SECTEURS = 6, L = LARGEUR / SECTEURS;
+// Elle découpe le front en tranches d'une cinquantaine de mètres.
+let SECTEURS, L; quandSecteur(() => { SECTEURS = Math.round(LARGEUR / 52.8); L = LARGEUR / SECTEURS; });
 
 export class Commandant {
   constructor(camp, caractere = 'equilibree', graine = 1) {
-    this.camp = camp; this.c = CARACTERES[caractere] || CARACTERES.equilibree; this.alea = creerAlea(graine + 99);
+    const g = CARACTERES[caractere] || CARACTERES.equilibree, k = LARGEUR / 316.8; this.camp = camp; this.ampleur = k; this.c = { ...g, positions: Math.round(g.positions * k), sape: Math.round(g.sape * k), chantiers: Math.round(g.chantiers * k), tranchees: Math.round(g.tranchees * k) }; this.alea = creerAlea(graine + 99);
     const l = trancheesDeDepart(); this.ligne = l.find((t) => t.camp === camp && t.nom === 'premiere ligne').points; this.seconde = l.find((t) => t.camp === camp && t.nom === 'seconde ligne').points;
     this.ligneAdverse = l.find((t) => t.camp !== camp && t.nom === 'premiere ligne').points; this.secondeAdverse = l.find((t) => t.camp !== camp && t.nom === 'seconde ligne').points;
     this.poste = POSTES[camp]; this.posteAdverse = POSTES[1 - camp];
-    this.vus = new Map(); this.role = new Map(); this.assaut = null; this.prochainAssaut = null; this.prochainRaid = null; this.sapes = []; this.chantiers = []; this.relies = new Set(); this.fortifies = new Set(); this.derniereDefense = -99; this.derniers = {}; this.essais = 0; this.sansPositions = 0;
+    this.vus = new Map(); this.role = new Map(); this.assaut = null; this.prochainAssaut = null; this.prochainRaid = null; this.sapes = []; this.chantiers = []; this.relies = new Set(); this.fortifies = new Set(); this.derniereDefense = -99; this.derniers = {}; this.essais = 0; this.sansPositions = 0; this.avant = new Map(); this.tombes = [];
   }
 
   /** Renvoie la liste des ordres à donner. */
@@ -30,7 +31,7 @@ export class Commandant {
     this.v = v; this.ordres = []; this.vivants = new Map(v.moi.map((s) => [s.i, s])); this.libres = v.moi.filter((s) => s.etat !== 5);
     for (const e of v.ennemis) this.vus.set(e.i, { x: e.x, y: e.y, t: v.temps });
     for (const [i, e] of this.vus) if (v.temps - e.t > 75) this.vus.delete(i);
-    this.pris = new Set();
+    this.#compterPertes(); this.pris = new Set();
     this.#defendre(); this.#percer(); this.#tenirPositions();
     if (this.#chaque('sape', 12)) this.#saper();
     if (this.#chaque('raid', 5)) this.#raids();
@@ -54,6 +55,16 @@ export class Commandant {
   #equipe(role) { return this.libres.filter((s) => this.role.get(s.i) === role); }
   #affecter(hommes, role) { for (const s of hommes) this.role.set(s.i, role); return hommes; }
   #liberer(role) { for (const [i, r] of this.role) if (r === role) this.role.delete(i); }
+
+  /** Où ses hommes sont tombés : ceux qui manquent à l'appel depuis la dernière fois. */
+  #compterPertes() {
+    const t = this.v.temps; for (const [i, p] of this.avant) if (!this.vivants.has(i)) this.tombes.push({ ...p, t }); if (this.tombes.length && t - this.tombes[0].t > 300) this.tombes = this.tombes.filter((o) => t - o.t <= 300);
+    this.avant = new Map(this.v.moi.map((s) => [s.i, { x: s.x, y: s.y }]));
+  }
+  /** Ce qu'un endroit lui a coûté, en part de son armée (0,1 : un homme sur dix). Elle oublie en quelques minutes. */
+  #saignee(x, y, r) { let n = 0; for (const o of this.tombes) if (Math.hypot(o.x - x, o.y - y) < r) n += Math.exp(-(this.v.temps - o.t) / 140); return n / this.v.parCamp; }
+  /** De 1 (rien perdu) à presque 0 (hécatombe) : la part des hommes qu'elle accepte encore d'y mettre. */
+  #envie(x, y, r, seuil = 0.08) { return 1 / (1 + (this.#saignee(x, y, r) / seuil) ** 1.4); }
 
   /** Combien d'ennemis ont été vus récemment près de ce point. */
   #menace(x, y, r) { let n = 0; for (const e of this.vus.values()) if (Math.hypot(e.x - x, e.y - y) < r) n++; return n; }
@@ -84,7 +95,7 @@ export class Commandant {
       const x = (k + 0.5) * L, p = procheSurLigne(this.ligneAdverse, x, this.ligneAdverse[0][1]);
       let observe = 0; for (let d = -20; d <= 20; d += 10) if (v.voit(p.x + d, p.y)) observe++;
       const n = observe >= 3 ? this.#menace(p.x, p.y, 34) : Math.max(this.#menace(p.x, p.y, 34), v.parCamp / SECTEURS * 0.9);
-      const note = n + Math.abs(p.x - this.posteAdverse.x) * 0.035 + this.alea() * 3 - (this.sapes.some((s) => Math.abs(s.x - p.x) < 40) ? 6 : 0);
+      const note = n + Math.abs(p.x - this.posteAdverse.x) * 0.035 + this.alea() * 3 - (this.sapes.some((s) => Math.abs(s.x - p.x) < 40) ? 6 : 0) + this.#saignee(p.x, p.y - v.avant * 25, 60) * 90;
       if (!m || note < m.note) m = { note, x: p.x, y: p.y };
     }
     return m;
@@ -101,7 +112,7 @@ export class Commandant {
       if (v.moi.length < 12) { if (this.#chaque('derniers', 40)) { this.role.clear(); this.#ordonner('attaquer', this.libres, this.posteAdverse.x, this.posteAdverse.y); } return; }
       const c = this.#secteurFaible(), sape = this.sapes.filter((q) => q.finie).sort((p, q) => Math.abs(p.x - c.x) - Math.abs(q.x - c.x))[0];
       const base = sape && Math.abs(sape.x - c.x) < 55 ? { x: sape.x, y: sape.y } : procheSurLigne(this.ligne, c.x, this.ligne[0][1]);
-      const force = Math.min(0.85, this.c.force + (urgence ? 0.2 : 0)), h = this.#hommes(v.moi.length * force, base.x, base.y, [undefined, 'reserve', 'raid', 'defense']);
+      const force = Math.min(0.85, this.c.force + (urgence ? 0.2 : 0)) * (urgence ? 1 : 0.45 + 0.55 * this.#envie(c.x, c.y - v.avant * 25, 60, 0.12)), h = this.#hommes(v.moi.length * force, base.x, base.y, [undefined, 'reserve', 'raid', 'defense']);
       if (h.length < Math.max(6, v.moi.length * 0.25)) {
         // Trop de monde tient des positions ? Après trois essais, on les abandonne pour rassembler un vrai groupe.
         this.prochainAssaut = t + 20; if (++this.essais >= 3) { this.essais = 0; this.sansPositions = t + 150; for (const [i, r] of this.role) if (r.startsWith('position')) this.role.delete(i); } return;
@@ -114,7 +125,7 @@ export class Commandant {
     const e = this.#equipe('assaut');
     if (s.phase === 'rassembler') {
       const prets = e.filter((q) => Math.hypot(q.x - s.base.x, q.y - s.base.y) < 16 + s.taille * 0.6).length;
-      if (prets < e.length * 0.85 && t - s.depuis < 80) return;
+      if (prets < e.length * 0.85 && t - s.depuis < 80 * this.ampleur) return;
       const p2 = procheSurLigne(this.secondeAdverse, s.cible.x, this.secondeAdverse[0][1]);
       this.#ordonner('attaquer', e, s.cible.x, s.cible.y); this.#ordonner('attaquer', e, (p2.x + this.posteAdverse.x) / 2, p2.y, { suite: true }); this.#ordonner('attaquer', e, this.posteAdverse.x, this.posteAdverse.y, { suite: true });
       // Diversion : quelques hommes attirent l'attention plus loin.
@@ -141,10 +152,11 @@ export class Commandant {
     if (v.temps < v.duree * this.c.installe || v.temps < this.sansPositions || (v.moi.length < 12 && v.temps > this.prochainAssaut) || !this.#chaque('positions', 8)) return;
     const l = v.positions.map((p, k) => ({ ...p, k, d: Math.hypot(p.x - this.poste.x, p.y - this.poste.y) - (p.tenu === this.camp ? 60 : 0) })).sort((a, b) => a.d - b.d);
     l.slice(0, this.c.positions).forEach((p) => {
-      const role = 'position' + p.k, e = this.#equipe(role), voulu = Math.max(4, Math.round(v.parCamp * 0.08)), danger = this.#menace(p.x, p.y, p.rayon + 12);
+      const role = 'position' + p.k, e = this.#equipe(role), plein = Math.max(4, Math.round(v.parCamp * 0.08)), envie = this.#envie(p.x, p.y, p.rayon + 14), voulu = Math.round(plein * envie), danger = this.#menace(p.x, p.y, p.rayon + 12);
+      if (envie < 0.3 && !e.length) return;                      // trop cher : elle laisse cette position, le temps d'oublier
       if (danger > voulu * 2.2 && e.length < danger * 0.5) { if (e.length) { const q = procheSurLigne(this.ligne, p.x, p.y); this.#ordonner('aller', e, q.x, q.y); this.#liberer(role); } return; }
       if (e.length < voulu * 0.6 && !(this.assaut && this.assaut.phase === 'attaquer')) {
-        const h = this.#hommes(Math.max(voulu, danger * 1.3) - e.length, p.x, p.y, [undefined]);
+        const h = this.#hommes(Math.max(voulu, danger * 1.3 * envie) - e.length, p.x, p.y, [undefined]);
         if (h.length >= 3) this.#ordonner(p.tenu === 1 - this.camp || danger > 2 ? 'attaquer' : 'aller', this.#affecter(h, role), p.x, p.y + (this.alea() - 0.5) * 4);
       } else if (p.tenu === this.camp && !e.some((s) => s.etat === 3)) this.#ordonner('cacher', e.filter((s) => s.libre), p.x, p.y);
       else if (p.tenu !== this.camp) this.#ordonner('attaquer', e.filter((s) => s.libre || s.etat === 3), p.x, p.y);
@@ -171,10 +183,10 @@ export class Commandant {
   #prochainChantier() {
     const { v } = this, a = v.avant;
     if (this.sapes.length < this.c.sape && !this.assaut && v.temps < v.duree * 0.7 && this.sapes.every((s) => s.finie)) {
-      const c = this.#secteurFaible(), p = procheSurLigne(this.ligne, c.x, this.ligne[0][1]), l = borner(Math.abs(c.y - p.y) - 44, 18, 62), brut = zigzag(p, { x: p.x, y: p.y + a * l }, 4), trace = this.#libre([...brut, [p.x + (p.x > LARGEUR / 2 ? -12 : 12), p.y + a * (l + 1)]]), [x, y] = trace[Math.min(trace.length, brut.length) - 1];
+      const c = this.#secteurFaible(), p = procheSurLigne(this.ligne, c.x, this.ligne[0][1]), l = borner(Math.abs(c.y - p.y) - 44, 18, 62 * Math.max(1, HAUTEUR / 273.6)), brut = zigzag(p, { x: p.x, y: p.y + a * l }, 4), trace = this.#libre([...brut, [p.x + (p.x > LARGEUR / 2 ? -12 : 12), p.y + a * (l + 1)]]), [x, y] = trace[Math.min(trace.length, brut.length) - 1];
       if (long(trace) > 14) return { trace, sape: { x, y }, fait: () => {} };
     }
-    const calme = (x, y) => this.#menace(x, y, 30) < 3, siennes = v.positions.map((p, k) => ({ ...p, k })).filter((p) => p.tenu === this.camp && calme(p.x, p.y));
+    const calme = (x, y) => this.#menace(x, y, 30) < 3 && this.#envie(x, y, 30) > 0.45, siennes = v.positions.map((p, k) => ({ ...p, k })).filter((p) => p.tenu === this.camp && calme(p.x, p.y));
     for (const p of siennes) if (!this.relies.has(p.k)) {
       const o = this.#tranchee(p.x, p.y), d = o ? Math.hypot(p.x - o.x, p.y - o.y) : 0, fait = () => this.relies.add(p.k); if (!o || d < p.rayon + 8 || d > 110) { fait(); continue; }
       const u = 1 - p.rayon * 0.6 / d, trace = this.#libre(zigzag(o, { x: o.x + (p.x - o.x) * u, y: o.y + (p.y - o.y) * u }, 3.4)); if (long(trace) < 12) { fait(); continue; } return { trace, fait };
@@ -202,7 +214,7 @@ export class Commandant {
     this.prochainRaid ??= 70 + this.alea() * this.c.raid;
     if (v.temps < this.prochainRaid) return;
     this.prochainRaid = v.temps + this.c.raid * (0.7 + this.alea() * 0.6); this.#liberer('raid');
-    const cibles = [...this.vus.values()].filter((e) => v.temps - e.t < 30), seules = cibles.filter((e) => this.#menace(e.x, e.y, 18) <= 6), e = seules[Math.floor(this.alea() * seules.length)];
+    const cibles = [...this.vus.values()].filter((e) => v.temps - e.t < 30), seules = cibles.filter((e) => this.#menace(e.x, e.y, 18) <= 6 && this.#envie(e.x, e.y, 35) > 0.5), e = seules[Math.floor(this.alea() * seules.length)];
     if (!e) return;
     const h = this.#hommes(v.parCamp * 0.1, e.x, e.y, [undefined]);
     if (h.length < 4) return;
@@ -212,7 +224,9 @@ export class Commandant {
   /** Les hommes sans mission reviennent boucher les trous de la première ligne. */
   #regarnir() {
     const { v } = this; this.#liberer('defense');
-    const isoles = this.libres.filter((s) => s.libre && !this.pris.has(s.i) && !this.role.has(s.i) && procheSurLigne(this.ligne, s.x, s.y).d > 12 && procheSurLigne(this.seconde, s.x, s.y).d > 12 && !this.chantiers.some((c) => c.finie && procheSurLigne(c.trace, s.x, s.y).d < 3));      // on garde aussi les tranchées qu'on a creusées
+    // Derrière la seconde ligne, on est à l'abri : c'est la réserve, elle attend qu'on ait besoin d'elle.
+    const enReserve = (s) => (s.y - procheSurLigne(this.seconde, s.x, s.y).y) * v.avant < 0;
+    const isoles = this.libres.filter((s) => s.libre && !enReserve(s) && !this.pris.has(s.i) && !this.role.has(s.i) && procheSurLigne(this.ligne, s.x, s.y).d > 12 && procheSurLigne(this.seconde, s.x, s.y).d > 12 && !this.chantiers.some((c) => c.finie && procheSurLigne(c.trace, s.x, s.y).d < 3));      // on garde aussi les tranchées qu'on a creusées
     const groupes = new Map(); for (const s of isoles) { const k = Math.floor(s.x / L); if (!groupes.has(k)) groupes.set(k, []); groupes.get(k).push(s); }
     for (const [k, h] of groupes) { const p = procheSurLigne(this.ligne, (k + 0.5) * L, this.ligne[0][1]); this.#ordonner('aller', h, p.x, p.y); }
   }

@@ -1,16 +1,27 @@
 // Le terrain, partagé par le calcul de la bataille et par l'affichage. Il se reconstruit à
 // l'identique à partir de la carte : seules les tranchées creusées circulent dans les messages.
 
-import * as C from './carte.js';
+import { ECHELLE } from './carte.js';
+import { SECTEURS, secteurPour } from './secteurs.js';
 import { creerAlea, relief, bruit, borner, lisse } from './alea.js';
 
-export const { LARGEUR, HAUTEUR } = C;
 export const PROFONDEUR = 1.9;          // profondeur d'une tranchée finie, en mètres
 export const PAS_FIN = 0.5;             // finesse de la grille des tranchées
-const E = C.ECHELLE;
+const E = ECHELLE;
 
-export const POSTES = C.POSTES.map(([x, y]) => ({ x: x * E, y: y * E }));
-export const POSITIONS = C.POSITIONS.map((p) => ({ nom: p.nom, x: p.x * E, y: p.y * E, rayon: p.rayon * E }));
+// Le secteur en cours. Ces valeurs changent quand on en choisit un autre : ne pas les recopier dans une
+// constante au chargement, mais dans une fonction donnée à quandSecteur.
+export let LARGEUR, HAUTEUR, POSTES, POSITIONS, FERMES, AIRE, secteur = null; let C = null;
+const suivre = [];
+/** f est appelée tout de suite, puis à chaque changement de secteur. */
+export function quandSecteur(f) { suivre.push(f); f(); }
+export { secteurPour };
+export function choisirSecteur(nom = 'ferme') {
+  if (nom === secteur) return; secteur = nom; C = SECTEURS[nom]; LARGEUR = C.l * E; HAUTEUR = C.h * E; AIRE = C.l * C.h / (880 * 760);
+  POSTES = C.POSTES.map(([x, y]) => ({ x: x * E, y: y * E })); POSITIONS = C.POSITIONS.map((p) => ({ ...p, x: p.x * E, y: p.y * E, rayon: p.rayon * E })); FERMES = C.FERMES.map((f) => ({ ...f, x: f.x * E, y: f.y * E, l: f.l * E, h: f.h * E }));
+  for (const f of suivre) f();
+}
+choisirSecteur('ferme');
 
 /** Point d'une ligne brisée le plus proche de (x, y). */
 export function procheSurLigne(pts, x, y) {
@@ -56,7 +67,7 @@ export function trancheesDeDepart() {
   });
 }
 
-let modele = null;
+const modeles = new Map();
 
 export class Terrain {
   constructor() {
@@ -71,9 +82,9 @@ export class Terrain {
     this.tranchees = new Map();
     this.mares = [];
 
-    if (modele) return this.#copier(modele);
+    if (modeles.has(secteur)) return this.#copier(modeles.get(secteur));
     this.#modeler();
-    this.#ferme();
+    this.#fermes();
     this.barbeles = C.BARBELES.flatMap((l, camp) => l.map(([x, y], i) => {
       const v = l[i + 1] && Math.abs(l[i + 1][0] - x) < 20 ? l[i + 1] : l[i - 1] || l[i];
       let a = Math.atan2(v[1] - y, v[0] - x); if (v === l[i - 1]) a += Math.PI;
@@ -82,10 +93,10 @@ export class Terrain {
     this.barbeles.forEach((b) => this.#marquerFil(b, 1));
     this.#couverts();
     trancheesDeDepart().forEach((t, i) => this.ajouterTranchee({ id: i, camp: t.camp, large: t.large, ech: echantillonner(t.points), prof: null, depart: true }));
-    modele = this; return new Terrain();             // l'original reste intact
+    modeles.set(secteur, this); return new Terrain();             // l'original reste intact
   }
 
-  /** Le secteur est toujours le même : on le calcule une fois, puis on le recopie. */
+  /** Un secteur est toujours le même : on le calcule une fois, puis on le recopie. */
   #copier(m) {
     for (const k of ['base', 'creux', 'talus', 'fil', 'mur', 'couvert']) this[k] = m[k].slice();
     this.crateres = m.crateres; this.mares = m.mares; this.murs = m.murs; this.barbeles = m.barbeles.map((b) => ({ ...b }));
@@ -96,31 +107,28 @@ export class Terrain {
 
   #modeler() {
     const { nx, ny, base } = this, lignes = trancheesDeDepart();
-    const crete = { x: C.CRETE.x * E, y: C.CRETE.y * E, r: C.CRETE.rayon * E };
-    const grand = { x: C.GRAND_CRATERE.x * E, y: C.GRAND_CRATERE.y * E, r: C.GRAND_CRATERE.r * E, p: 3.6 };
-    const ferme = { x: C.FERME.x * E, y: C.FERME.y * E };
+    const cretes = C.CRETES.map((c) => ({ x: c.x * E, y: c.y * E, r: c.rayon * E, h: c.hauteur })), grands = C.GRANDS.map((c) => ({ x: c.x * E, y: c.y * E, r: c.r * E, p: 3.6 }));
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       let h = ondulations(i, j);
-      const d = Math.hypot((i - crete.x) / 1.12, j - crete.y) / crete.r;
-      h += C.CRETE.hauteur * Math.exp(-d * d * 1.15) * (0.92 + 0.16 * relief(i / 9, j / 9, 2, 41));
+      for (const c of cretes) { const d = Math.hypot((i - c.x) / 1.12, j - c.y) / c.r; if (d < 4) h += c.h * Math.exp(-d * d * 1.15) * (0.92 + 0.16 * relief(i / 9, j / 9, 2, 41)); }
       base[j * nx + i] = h;
     }
     // La ferme et les postes sont sur un sol aplani.
-    for (const [px, py, r] of [[ferme.x, ferme.y, 13], [POSTES[0].x, POSTES[0].y, 9], [POSTES[1].x, POSTES[1].y, 9]]) {
+    for (const [px, py, r] of [...FERMES.map((f) => [f.x, f.y, 13]), ...POSTES.map((p) => [p.x, p.y, 9])]) {
       const h0 = this.hauteur(px, py);
       this.#autour(px, py, r * 1.5, (k, d) => { base[k] += (h0 - base[k]) * (1 - lisse(r * 0.7, r * 1.5, d)); });
     }
     const alea = creerAlea(1916), trous = C.CRATERES.map(([x, y, r]) => ({ x: x * E, y: y * E, r: r * E * 0.92 }));
-    for (let n = 0; n < 230; n++) {           // petits trous d'obus, surtout entre les lignes
+    for (let n = 0; n < Math.round(230 * AIRE); n++) {           // petits trous d'obus, surtout entre les lignes
       const y = HAUTEUR * (0.5 + (alea() + alea() + alea() - 1.5) * 0.42);
       trous.push({ x: alea() * LARGEUR, y, r: 0.9 + alea() * alea() * 2.4 });
     }
     this.crateres = [];
-    for (const c of [{ ...grand, grand: true }, ...trous]) {
+    for (const c of [...grands.map((g) => ({ ...g, grand: true })), ...trous]) {
       const libre = c.grand || (lignes.every((t) => procheSurLigne(t.points, c.x, c.y).d > c.r + 2.4)
         && POSTES.every((p) => Math.hypot(p.x - c.x, p.y - c.y) > c.r + 9)
-        && Math.hypot(ferme.x - c.x, (ferme.y - c.y) * 1.3) > c.r + 11
-        && Math.hypot(grand.x - c.x, grand.y - c.y) > grand.r + c.r * 0.4);
+        && FERMES.every((f) => Math.hypot(f.x - c.x, (f.y - c.y) * 1.3) > c.r + 11)
+        && grands.every((g) => Math.hypot(g.x - c.x, g.y - c.y) > g.r + c.r * 0.4));
       if (!libre) continue;
       const p = c.p || Math.min(2.4, 0.32 + c.r * 0.30);
       this.crateres.push({ ...c, p });
@@ -146,14 +154,16 @@ export class Terrain {
       }
   }
 
-  #ferme() {
-    const x0 = (C.FERME.x - C.FERME.l / 2) * E, x1 = (C.FERME.x + C.FERME.l / 2) * E;
-    const y0 = (C.FERME.y - C.FERME.h / 2) * E, y1 = (C.FERME.y + C.FERME.h / 2) * E, u = E;
-    // Comme sur la carte, plus une brèche au nord : les deux camps peuvent entrer.
-    this.murs = [
-      [x0, y0, x0 + 17 * u, y0], [x0 + 28 * u, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x1 - 20 * u, y1],
-      [x0 + 18 * u, y1, x0, y1], [x0, y1, x0, y0], [x0 + 30 * u, y0, x0 + 30 * u, y0 + 13 * u],
-    ];
+  #fermes() {
+    // Comme sur la carte, plus une brèche au nord : les deux camps peuvent entrer. Une ferme « retournée » a fait un demi-tour.
+    this.murs = FERMES.flatMap((f) => {
+      const x0 = f.x - f.l / 2, x1 = f.x + f.l / 2, y0 = f.y - f.h / 2, y1 = f.y + f.h / 2, u = E;
+      const m = [
+        [x0, y0, x0 + 17 * u, y0], [x0 + 28 * u, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x1 - 20 * u, y1],
+        [x0 + 18 * u, y1, x0, y1], [x0, y1, x0, y0], [x0 + 30 * u, y0, x0 + 30 * u, y0 + 13 * u],
+      ];
+      return f.retournee ? m.map(([a, b, c, d]) => [2 * f.x - a, 2 * f.y - b, 2 * f.x - c, 2 * f.y - d]) : m;
+    });
     for (const [ax, ay, bx, by] of this.murs) {
       const l = Math.hypot(bx - ax, by - ay), n = Math.ceil(l * 2);
       for (let i = 0; i <= n; i++) this.mur[this.case(ax + (bx - ax) * i / n, ay + (by - ay) * i / n)] = 1;

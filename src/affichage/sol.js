@@ -1,12 +1,12 @@
 // Le sol : boue, herbe morte, terre retournée, eau croupie, et le noir là où on ne voit rien.
 
 import * as THREE from 'three';
-import { LARGEUR, HAUTEUR } from '../commun/terrain.js';
+import { LARGEUR, HAUTEUR, quandSecteur } from '../commun/terrain.js';
 import { relief, bruit, lisse, borner } from '../commun/alea.js';
 import { VOILE, GLSL_VOILE, noircir, voiler } from './ressources.js';
 import { Fumee } from './fumee.js';
 
-const BLOC = 24, MX = Math.ceil(LARGEUR), MY = Math.ceil(HAUTEUR), MARGE = 170;
+const BLOC = 24; let MX, MY; quandSecteur(() => { MX = Math.ceil(LARGEUR); MY = Math.ceil(HAUTEUR); });
 
 export class Sol {
   constructor(terrain, T, qualite) {

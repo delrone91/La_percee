@@ -3,8 +3,6 @@
 
 import { dureeCreuser } from '../commun/regles.js';
 
-const LONGUEUR_MAX = 155;
-
 export const longueur = (p) => p.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
 
 /** « 26 m, 1 min 10 » */
@@ -13,17 +11,17 @@ export function resume(trace, n) {
   return `${l} m, ${m ? `${m} min${r ? ' ' + String(r).padStart(2, '0') : ''}` : `${r} s`}`;
 }
 
-/** Ajoute un point au bout du tracé, sans dépasser la longueur permise. */
-export function prolonger(p, q, max = LONGUEUR_MAX) {
-  if (!p.length) return [[...q]]; const f = p[p.length - 1], d = Math.hypot(q[0] - f[0], q[1] - f[1]), reste = max - longueur(p); if (d < 0.3 || reste < 0.3) return p;
-  const k = Math.min(1, reste / d); return [...p, [f[0] + (q[0] - f[0]) * k, f[1] + (q[1] - f[1]) * k]];
-}
+/** Ajoute un point au bout du tracé. Un point presque au même endroit ne change rien. */
+export function prolonger(p, q) { const f = p[p.length - 1]; return f && Math.hypot(q[0] - f[0], q[1] - f[1]) < 0.3 ? p : [...p, [...q]]; }
 
-/** Les points d'attache : tous les `pas` mètres le long de ce qui est déjà creusé, bouts compris. */
-export function attaches(tranchees, pas) {
+/** « 3 tranchées, 58 m, 1 min 20 » : toutes creusées en même temps par n soldats. */
+export function resumer(liste, n) { const l = liste.reduce((s, t) => s + longueur(t), 0), r = resume([[0, 0], [l, 0]], n); return liste.length > 1 ? `${liste.length} tranchées, ${r}` : r; }
+
+/** Les points d'attache : tous les `pas` mètres, bouts compris, le long de ce qui est creusé et de ce que `camp` a prévu. */
+export function attaches(tranchees, pas, camp = null) {
   const r = [], pris = new Map(), c = pas * 0.6, cle = (i, j) => i * 1e4 + j;
   const libre = (x, y) => { const i = Math.floor(x / c), j = Math.floor(y / c); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const q of pris.get(cle(i + a, j + b)) || []) if (Math.hypot(q[0] - x, q[1] - y) < c) return false; const k = cle(i, j); if (!pris.has(k)) pris.set(k, []); pris.get(k).push([x, y]); return true; };
-  for (const t of tranchees) { const fin = t.ech.length - 1, n = Math.max(1, Math.round(fin / pas)); if (fin < 1) continue; for (let k = 0; k <= n; k++) { const i = Math.round(k * fin / n), [x, y] = t.ech[i]; if (t.prof[i] >= 200 && libre(x, y)) r.push({ x, y, camp: t.camp }); } }
+  for (const t of tranchees) { const fin = t.ech.length - 1, n = Math.max(1, Math.round(fin / pas)); if (fin < 1) continue; for (let k = 0; k <= n; k++) { const i = Math.round(k * fin / n), [x, y] = t.ech[i]; if ((t.prof[i] >= 200 || (t.prevue && t.camp === camp)) && libre(x, y)) r.push({ x, y, camp: t.camp }); } }
   return r;
 }
 

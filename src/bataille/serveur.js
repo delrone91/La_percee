@@ -48,7 +48,7 @@ export class Serveur {
     if (this.spectateur) this.spectateur(this.#tout());
     for (const t of b.terrain.tranchees.values()) t.change = false;
     for (const m of b.missions.values()) m.change = m.placer = false;
-    b.evenements = []; b.missionsFinies = null; b.minesChangent = false; b.fuyard = null;
+    b.evenements = []; b.missionsFinies = null; b.minesChangent = false;
   }
 
   /** Les barbelés coupés que ce camp découvre : tout de suite s'il les voit, sinon quand il repasse par là. */

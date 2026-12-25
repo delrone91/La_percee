@@ -1,6 +1,6 @@
 // La bataille côté joueur : il affiche ce que le serveur envoie et lui transmet les ordres.
 
-import { POSTES, POSITIONS, LARGEUR, HAUTEUR, procheSurLigne } from '../commun/terrain.js';
+import { POSTES, POSITIONS, LARGEUR, HAUTEUR, echantillonner, procheSurLigne } from '../commun/terrain.js';
 import { ORDRES } from '../commun/regles.js';
 import { borner } from '../commun/alea.js';
 import { reglages } from './reglages.js';
@@ -16,17 +16,17 @@ const ORDRE_DE = { Aller: 'aller', Attaquer: 'attaquer', 'Se cacher': 'cacher', 
 const ENNEMI = { jaune: [0xe9b21a, 0x7a5200, '#6b4a00'], rouge: [0xd8261a, 0x7a0f08, '#6d0f07'] };
 
 export class Jeu {
-  /** surFin(resultat) : la bataille est finie. surSurvol(objet) : pour les bruits de l'interface. */
+  /** surFin(resultat) : la bataille est finie et le joueur veut voir le bilan. surSurvol(objet) : pour les bruits de l'interface. */
   constructor(moteur, son, partie, { surFin, surSurvol }) {
     this.moteur = moteur; this.son = son; this.partie = partie; this.surFin = surFin; this.fil = new AbortController(); this.couleur = ENNEMI[reglages.camps === 'Bleu et jaune' ? 'jaune' : 'rouge'];
     this.monde = new Monde(moteur, { partie, camp: CAMP, ennemi: this.couleur[0], ennemiSombre: this.couleur[1], surMessage: (m) => this.#message(m), surBruit: (g, x, y, e) => this.#bruit(g, x, y, e) }); this.etat = this.monde.etat; this.scene = this.monde.scene; this.terrain = this.monde.terrain;
     this.tableau = new Tableau(moteur); this.roue = new Roue($('roue'), $('jeu'), { surSurvol, duClic: (x, y) => (reglages.clicEnnemi === 'Attaquer' && this.#sous(x, y, this.etat.ennemis()) >= 0 ? 'Attaquer' : 'Aller'), signal: this.fil.signal });
     this.choisis = new Set(); this.groupes = new Map(); this.trace = null; this.cadre = null; this.touches = new Set(); this.souris = { x: 720, y: 405, dedans: false }; this.alerte = null; this.attaches = []; this.chantier = null; this.etiquettes = new Map();
-    this.taille(); this.#commandes(); $('interface').hidden = false; this.annulerTrace(); $('chantier').hidden = true; $('alerte').hidden = true; this.#puces(); this.pret = this.monde.pret;
+    this.taille(); this.#commandes(); $('interface').hidden = false; $('finie').hidden = true; this.annulerTrace(); $('chantier').hidden = true; $('alerte').hidden = true; this.#puces(); this.pret = this.monde.pret;
   }
 
   /** Range tout : plus d'écouteurs, plus de calcul, mémoire rendue. */
-  arreter() { this.fil.abort(); clearTimeout(this.minuteur); clearTimeout(this.minuteur2); this.roue.fermer(); this.monde.arreter(); this.tableau.liberer(); $('interface').hidden = true; $('etiquettes').innerHTML = ''; $('craie').innerHTML = ''; $('groupes').innerHTML = ''; }
+  arreter() { this.fil.abort(); clearTimeout(this.minuteur); this.roue.fermer(); this.monde.arreter(); this.tableau.liberer(); $('interface').hidden = true; $('etiquettes').innerHTML = ''; $('craie').innerHTML = ''; $('groupes').innerHTML = ''; }
 
   // --- serveur -----------------------------------------------------------------------------------
 
@@ -41,7 +41,13 @@ export class Jeu {
     this.tableau.afficher({ temps: m.temps, debout: m.debout, reperes: m.reperes, ennemi: this.couleur[2], etroit: cadre.etroit });
     // La même chose en texte, pour les lecteurs d'écran.
     if (m.tick % 50 === 0 || !this.dit) { this.dit = true; $('resume').textContent = `${Math.floor(m.temps / 60)} minutes. ${m.debout} soldats debout, ${m.reperes} ennemis repérés.`; }
-    if (m.fin && !this.fini) { this.fini = true; this.avertir(m.fin.victoire ? 'Victoire' : 'Défaite'); this.minuteur2 = setTimeout(() => this.surFin(m.fin), 3200); }
+    if (m.fin && !this.fini) this.#finir(m.fin);
+  }
+
+  /** La bataille est finie : le joueur reste sur le terrain et va voir le bilan quand il veut. */
+  #finir(fin) {
+    this.fini = fin; this.annulerTrace(); this.chantier = null; this.roue.fermer(); this.etat.calmer(); for (const t of this.terrain.tranchees.values()) t.prevue = false;
+    const r = fin.victoire ? 'Victoire' : 'Défaite'; this.avertir(r); $('resultat').textContent = r; $('finie').hidden = false;
   }
 
   /** Où l'on entend un bruit : distance à l'oreille du joueur, et côté. */
@@ -67,7 +73,8 @@ export class Jeu {
 
   #ordre({ outil, x, y, maj }) {
     const ordre = ORDRE_DE[outil]; let p = this.scene.camera.versSol(x, y); if (ordre === 'attaquer') { const k = this.#sous(x, y, this.etat.ennemis()); if (k >= 0) p = { x: this.etat.x[k], y: this.etat.y[k] }; }      // droit sur l'homme visé, pas sur le sol derrière lui
-    if (!p || !ORDRES.includes(ordre) || this.fini) return;
+    if (!p || !ORDRES.includes(ordre)) return;
+    if (this.fini) return this.avertir('La bataille est finie');
     if (!this.choisis.size) return this.avertir('Choisis d’abord tes soldats');
     if (outil === 'Rejoindre') { const t = this.#fosseSous(x, y); return t ? this.rejoindre(t.id, maj) : this.avertir('Cette tranchée est déjà finie'); }
     if (ordre === 'creuser') return this.trace ? this.validerTrace() : this.tracer(maj);
@@ -77,27 +84,47 @@ export class Jeu {
   }
   #aCouper(x, y) { return this.terrain.barbeles.some((b) => !b.coupe && Math.hypot(b.x - x, b.y - y) < 6.5) || this.etat.mines.some((m) => !m.amie && Math.hypot(m.x - x, m.y - y) < 8); }
 
-  /** Passe en dessin de tranchée. Rien n'est proposé : brut = points posés, points = ligne adoucie, geste = trait en cours. */
-  tracer(suite = false) { this.chantier = null; this.trace = { brut: [], points: [], suite, geste: null, bout: null }; $('creuser').hidden = false; this.son.craie(); }
+  /** Passe en dessin de tranchées. Rien n'est proposé. liste : les tranchées dessinées, chacune avec ses points posés
+      (brut), sa ligne adoucie (points) et `ouverte` tant qu'on la prolonge clic après clic. geste : le trait en cours. */
+  tracer(suite = false) { this.chantier = null; this.trace = { liste: [], suite, geste: null, bout: null, version: 0 }; $('creuser').hidden = false; this.son.craie(); }
 
   /** Le point d'attache sous la souris, s'il y en a un. */
   #attache(p, sauf = null) { let m = null, dm = 30; for (const a of this.attaches) { if (sauf && Math.hypot(a.x - sauf[0], a.y - sauf[1]) < 3) continue; const d = Math.hypot(a.px - p.x, a.py - p.y); if (d < dm) { dm = d; m = a; } } return m; }
 
+  /** La tranchée dessinée dont le bout est sous la souris. */
+  #boutSous(p) { let m = null, dm = 34; for (const o of this.trace.liste) { const q = this.scene.camera.versEcran(...o.brut[o.brut.length - 1]), d = Math.hypot(q.x - p.x, q.y - p.y); if (d < dm) { dm = d; m = o; } } return m && { o: m, d: dm }; }
+  #ouvrir(depart) {
+    const t = this.trace; t.liste = t.liste.filter((o) => o.brut.length > 1);
+    for (const o of t.liste) o.ouverte = false; const o = { brut: [depart], points: [depart], ouverte: false }; t.liste.push(o); return o;
+  }
+
   #appuyer(p) {
-    const t = this.trace, s = this.#attache(p) || this.scene.camera.versSol(p.x, p.y), f = t.brut[t.brut.length - 1]; if (!s) return; const q = f && this.scene.camera.versEcran(...f);
-    t.geste = { ...p, depart: [s.x, s.y], suit: !!q && Math.hypot(q.x - p.x, q.y - p.y) < 40, bouge: false };      // reparti du bout : on continue la même tranchée
+    const a = this.#attache(p), s = a || this.scene.camera.versSol(p.x, p.y); if (!s) return; const f = this.#boutSous(p), suit = f && (!a || f.d <= Math.hypot(a.px - p.x, a.py - p.y) + 2) ? f.o : null;
+    this.trace.geste = { ...p, depart: [s.x, s.y], accroche: !!a, suit, bouge: false };      // reparti d'un bout : on continue cette tranchée ; d'ailleurs : c'en est une autre
   }
   #glisser(p) {
-    const t = this.trace, g = t.geste; if (!g.bouge) { if (Math.hypot(p.x - g.x, p.y - g.y) < 7) return; g.bouge = true; if (!g.suit) t.brut = [g.depart]; }
-    const a = this.#attache(p, t.brut[0]), s = a || this.scene.camera.versSol(p.x, p.y); if (!s) return; const f = t.brut[t.brut.length - 1];
-    if (!a && Math.hypot(s.x - f[0], s.y - f[1]) > 2.2) { const n = t.brut.length; t.brut = Trace.prolonger(t.brut, [s.x, s.y]); if (t.brut.length > n) this.son.craie(); }
-    t.bout = [s.x, s.y]; t.points = Trace.arrondir(Trace.prolonger(t.brut, t.bout));
+    const t = this.trace, g = t.geste; if (!g.bouge) { if (Math.hypot(p.x - g.x, p.y - g.y) < 7) return; g.bouge = true; g.o = g.suit || this.#ouvrir(g.depart); t.version++; } const o = g.o; if (!o) return;
+    const a = this.#attache(p, o.brut[0]), s = a || this.scene.camera.versSol(p.x, p.y); if (!s) return; const f = o.brut[o.brut.length - 1];
+    if (!a && Math.hypot(s.x - f[0], s.y - f[1]) > 2.2) { const n = o.brut.length; o.brut = Trace.prolonger(o.brut, [s.x, s.y]); if (o.brut.length > n) this.son.craie(); }
+    t.bout = [s.x, s.y]; o.points = Trace.arrondir(Trace.prolonger(o.brut, t.bout));
   }
-  /** Un trait se termine ; un simple clic pose un point, relié au précédent par une ligne droite. */
-  #relacher() { const t = this.trace, g = t.geste, q = g.bouge ? t.bout : g.suit ? null : g.depart; t.geste = t.bout = null; if (q) t.brut = Trace.prolonger(t.brut, q); if (q && !g.bouge) this.son.craie(); t.points = Trace.arrondir(t.brut); }
+  /** Un trait se termine. Un simple clic pose un point, relié au précédent ; un clic sur le bout, ou sur un point d'attache, termine la tranchée. */
+  #relacher() {
+    const t = this.trace, g = t.geste, bout = t.bout; t.geste = t.bout = null; t.version++; let o = g.o;
+    if (g.bouge) { if (!o) return; if (bout) o.brut = Trace.prolonger(o.brut, bout); o.ouverte = false; }
+    else if (g.suit) { o = g.suit; const seule = o.brut.length === 1; o.ouverte = seule || !o.ouverte; }
+    else { o = t.liste.find((q) => q.ouverte); if (o) { o.brut = Trace.prolonger(o.brut, g.depart); if (g.accroche) o.ouverte = false; } else { o = this.#ouvrir(g.depart); if (!o) return; o.ouverte = true; } this.son.craie(); }
+    o.points = Trace.arrondir(o.brut);
+  }
+  /** Les tranchées dessinées assez longues pour être creusées. */
+  #dessinees() { return this.trace.liste.map((o) => o.points).filter((l) => Trace.longueur(l) >= 1.5); }
+  effacerTrace() { const t = this.trace; if (!t || !t.liste.length) return; t.liste.pop(); t.version++; this.son.craie(); }
 
   annulerTrace() { this.trace = null; $('creuser').hidden = true; }
-  validerTrace() { const t = this.trace; if (!t) return; if (Trace.longueur(t.points) < 1.5) return this.avertir(t.points.length ? 'Trace une ligne plus longue' : 'Dessine d’abord ta tranchée'); const [x, y] = t.points[t.points.length - 1]; this.envoyer('creuser', x, y, { trace: t.points, suite: t.suite }); this.son.dire('creuser'); this.annulerTrace(); }
+  validerTrace() {
+    const t = this.trace; if (!t) return; const l = this.#dessinees(); if (!l.length) return this.avertir(t.liste.length ? 'Trace une ligne plus longue' : 'Dessine d’abord ta tranchée'); const f = l[l.length - 1], [x, y] = f[f.length - 1];
+    this.envoyer('creuser', x, y, { traces: l, suite: t.suite }); this.son.dire('creuser'); this.annulerTrace();
+  }
 
   /** La tranchée prévue sous la souris, ou null. */
   #fosseSous(x, y) {
@@ -115,10 +142,10 @@ export class Jeu {
   #commandes() {
     const toile = $('terrain'), pos = versCadre, o = { signal: this.fil.signal }, sur = (q, t, f, p = {}) => q.addEventListener(t, f, { ...o, ...p });
     sur(document, 'roue', (e) => {
-      const d = e.detail, p = this.scene.camera.versSol(d.x, d.y); if (!this.choisis.size || !p || this.fini) { d.annuler = true; if (!this.choisis.size) this.avertir('Choisis d’abord tes soldats'); return; }
+      const d = e.detail, p = this.scene.camera.versSol(d.x, d.y); if (!this.choisis.size || !p || this.fini) { d.annuler = true; if (this.fini) this.avertir('La bataille est finie'); else if (!this.choisis.size) this.avertir('Choisis d’abord tes soldats'); return; }
       if (this.#aCouper(p.x, p.y)) d.outils.push('Couper'); if (this.#fosseSous(d.x, d.y)) d.outils[d.outils.indexOf('Creuser')] = 'Rejoindre'; const c = this.scene.camera.versEcran(...this.#centre([...this.choisis]), 0.5); if (c.devant) d.depart = [Math.round(c.x), Math.round(c.y)];
     });
-    sur(document, 'ordre', (e) => this.#ordre(e.detail)); sur($('groupes'), 'click', (e) => { const k = e.target.dataset.groupe; if (k) this.rappelerGroupe(Number(k)); }); sur($('oui-creuser'), 'click', () => this.validerTrace()); sur($('non-creuser'), 'click', () => this.annulerTrace()); sur($('annuler-tranchee'), 'click', () => this.annulerChantier()); sur($('rejoindre'), 'click', () => this.rejoindre(this.chantier));
+    sur(document, 'ordre', (e) => this.#ordre(e.detail)); sur($('groupes'), 'click', (e) => { const k = e.target.dataset.groupe; if (k) this.rappelerGroupe(Number(k)); }); sur($('oui-creuser'), 'click', () => this.validerTrace()); sur($('non-creuser'), 'click', () => this.annulerTrace()); sur($('effacer-trace'), 'click', () => this.effacerTrace()); sur($('annuler-tranchee'), 'click', () => this.annulerChantier()); sur($('rejoindre'), 'click', () => this.rejoindre(this.chantier)); sur($('voir-fin'), 'click', () => this.surFin(this.fini));
 
     sur(toile, 'pointerdown', (e) => {
       const p = pos(e); toile.setPointerCapture(e.pointerId);
@@ -148,6 +175,7 @@ export class Jeu {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === ' ') { e.preventDefault(); if (this.alerte) this.scene.camera.allerA(this.alerte.x, this.alerte.y, Math.min(this.scene.camera.d, 60)); return; }
       if (e.key === 'Escape') { if (this.trace) this.annulerTrace(); else if (this.chantier !== null) this.chantier = null; else if (this.cadre) this.cadre = null; else this.choisir([]); return; }
+      if ((e.key === 'Backspace' || e.key === 'Delete') && this.trace) { e.preventDefault(); return this.effacerTrace(); }
       if (e.key === 'Enter' && this.trace) { e.preventDefault(); return this.validerTrace(); }
       this.touches.add(e.key.toLowerCase());
     });
@@ -234,19 +262,21 @@ export class Jeu {
 
   /** Les points d'attache à l'écran : plus on s'éloigne, plus ils s'espacent. */
   #placerAttaches(P) {
-    const c = this.scene.camera, a = P(c.v.x, c.v.y), b = P(Math.min(LARGEUR, c.v.x + 1), c.v.y), k = Math.hypot(a.x - b.x, a.y - b.y) || 1, pas = [2, 4, 8].find((v) => v * k >= 46) || 16, cle = `${pas}:${this.etat.tick >> 2}`;
-    if (cle !== this.cleAttaches) { this.cleAttaches = cle; this.posables = Trace.attaches(this.terrain.tranchees.values(), pas).filter((q) => q.camp === CAMP || this.scene.sol.voit(q.x, q.y)); }
+    const c = this.scene.camera, a = P(c.v.x, c.v.y), b = P(Math.min(LARGEUR, c.v.x + 1), c.v.y), k = Math.hypot(a.x - b.x, a.y - b.y) || 1, pas = [2, 4, 8].find((v) => v * k >= 46) || 16, t = this.trace, enCours = t.geste && t.geste.bouge ? t.geste.o : null, cle = `${pas}:${this.etat.tick >> 2}:${t.version}`;
+    if (cle !== this.cleAttaches) { this.cleAttaches = cle; const dessinees = t.liste.filter((o) => o !== enCours && !o.ouverte && o.points.length > 1).map((o) => ({ camp: CAMP, prevue: true, ech: echantillonner(o.points), prof: [] })); this.posables = Trace.attaches([...this.terrain.tranchees.values(), ...dessinees], pas, CAMP).filter((q) => q.camp === CAMP || this.scene.sol.voit(q.x, q.y)); }
     this.attaches = []; for (const q of this.posables) { const p = P(q.x, q.y); if (p.devant && p.x > -20 && p.y > -20 && p.x < cadre.l + 20 && p.y < cadre.h + 20) this.attaches.push({ ...q, px: p.x, py: p.y }); }
   }
 
   #montrerTrace(double, P, traits) {
-    const t = this.trace, n = this.choisis.size, g = t.geste, assez = Trace.longueur(t.points) >= 1.5; if (!n) return this.annulerTrace(); this.#placerAttaches(P);
+    const t = this.trace, n = this.choisis.size, g = t.geste; if (!n) return this.annulerTrace(); this.#placerAttaches(P); const l = this.#dessinees(), total = l.reduce((a, q) => a + Trace.longueur(q), 0) || 1;
     const d = this.attaches.map((a) => `M${a.px.toFixed(1)} ${a.py.toFixed(1)}h.01`).join(''); if (d) traits.push(`<path class="attache-bord" d="${d}"/><path class="attache" d="${d}"/>`);
-    if (t.points.length > 1) this.#fosse(t.points, n === 1 ? 1.5 : n >= 40 ? 2.2 : 1.8, double, P);
-    const k = borner(60 / this.scene.camera.v.d, 0.45, 1.6), rx = 38 * k, ry = 26 * k; if (t.points.length) { const q = P(...t.points[t.points.length - 1]); double(`M${(q.x + rx).toFixed(1)} ${q.y.toFixed(1)} a${rx} ${ry} 0 1 1 -1 -6`, 4.5); }
-    // Le point auquel on va s'accrocher, et celui dont on est parti, s'allument.
-    const vifs = this.souris.dedans && (!g || g.bouge) ? [this.#attache(this.souris, g ? t.brut[0] : null)] : []; if (t.brut.length) vifs.push(this.attaches.find((a) => Math.hypot(a.x - t.brut[0][0], a.y - t.brut[0][1]) < 0.1));
+    const k = borner(60 / this.scene.camera.v.d, 0.45, 1.6), rx = 38 * k, ry = 26 * k, vifs = this.souris.dedans && (!g || g.bouge) ? [this.#attache(this.souris, g && g.o ? g.o.brut[0] : null)] : [];
+    for (const o of t.liste) {
+      const part = n * Trace.longueur(o.points) / total; if (o.points.length > 1) this.#fosse(o.points, n === 1 ? 1.5 : part >= 40 ? 2.2 : 1.8, double, P);
+      const q = P(...o.points[o.points.length - 1]), z = o === t.liste[t.liste.length - 1] ? 1 : 0.6; double(`M${(q.x + rx * z).toFixed(1)} ${q.y.toFixed(1)} a${rx * z} ${ry * z} 0 1 1 -1 -6`, 4.5 * (0.5 + z / 2)); vifs.push(this.attaches.find((a) => Math.hypot(a.x - o.brut[0][0], a.y - o.brut[0][1]) < 0.1));
+    }
+    // Le point auquel on va s'accrocher, et ceux dont on est parti, s'allument.
     for (const a of vifs) if (a) traits.push(`<path class="attache-vive" d="M${a.px.toFixed(1)} ${a.py.toFixed(1)}h.01"/>`), double(`M${(a.px + 19).toFixed(1)} ${a.py.toFixed(1)} a19 19 0 1 1 -1 -5`, 4);
-    $('mesure').textContent = assez ? Trace.resume(t.points, n) : 'Dessine ta tranchée, ou clique point par point'; $('oui-creuser').hidden = !assez;
+    $('mesure').textContent = l.length ? Trace.resumer(l, n) : 'Dessine une ou plusieurs tranchées, ou clique point par point'; $('oui-creuser').hidden = !l.length; $('effacer-trace').hidden = !t.liste.length;
   }
 }
