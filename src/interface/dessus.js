@@ -35,6 +35,12 @@ export class Dessus {
 
   dessiner() {
     this.traits = [];
+    if (this.jeu.yeux.actif) {
+      // On voit ce qu'il voit : ni noms, ni flèches. Seulement la cible de la roue.
+      this.#roue();
+      $('craie').innerHTML = this.traits.join('');
+      return;
+    }
     this.utiles = new Set();
     const buts = this.#ordresEnCours();
     this.#tranchees();

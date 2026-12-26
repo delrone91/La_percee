@@ -64,6 +64,15 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 #formes .bouton { display: flex; align-items: center; gap: 7px; font-size: 21px; }
 #formes svg { width: 30px; height: 22px; fill: currentColor; }
 #quitter { right: 24px; bottom: 20px; padding: 4px 12px 6px; font-size: 20px; }
+#regarder { right: 24px; bottom: 64px; padding: 4px 12px 6px; font-size: 20px; }
+.etroit #regarder { right: 118px; bottom: 20px; }
+
+/* Dans les yeux d'un soldat : rien sur le terrain, une mire au centre quand la souris est prise. */
+.dans-les-yeux #etiquettes, .dans-les-yeux #formes, .dans-les-yeux #chantier, .dans-les-yeux #creuser { display: none; }
+#yeux .bouton { font-size: 21px; }
+#mire { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: #eaf4ff; box-shadow: 0 0 0 2px rgba(11, 26, 48, .55); opacity: 0; }
+.vise #mire { opacity: .85; }
+#paupieres { position: fixed; inset: 0; opacity: 0; pointer-events: none; transition: opacity .35s; background: radial-gradient(ellipse at 50% 50%, rgba(12, 8, 4, .55), #0a0704 78%); }
 #interface button:focus-visible { outline: 3px solid var(--bleu-clair); outline-offset: 3px; }
 
 .numero { position: absolute; width: 32px; height: 32px; border-radius: 16px; background: var(--etiquette); color: #1f1b15; text-align: center; box-shadow: 1px 2px 4px rgba(0, 0, 0, .4); font-family: var(--titre); font-size: 24px; line-height: 31px; }

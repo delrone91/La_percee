@@ -21,4 +21,7 @@ export function ajuster() {
   }
   for (const f of suivre) f(cadre);
 }
-export const versCadre = (e) => ({ x: e.clientX / cadre.k, y: e.clientY / cadre.k });
+/** Quand la souris est prise (dans les yeux d'un soldat), elle n'a plus de place à l'écran : on lui en donne une. */
+export const pointeur = { pris: false, x: 0, y: 0 };
+export const versCadre = (e) =>
+  pointeur.pris ? { x: pointeur.x, y: pointeur.y } : { x: e.clientX / cadre.k, y: e.clientY / cadre.k };

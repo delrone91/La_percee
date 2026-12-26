@@ -18,6 +18,7 @@ export class Camera {
     this.incl = 0.86;
     this.tour = camp ? Math.PI : 0;
     this.v = { x: this.x, y: this.y, d: this.d, incl: this.incl, tour: this.tour, h: terrain.hauteur(this.x, this.y) };
+    this.foyer = this.v; // ce que l'on regarde : c'est aussi de là qu'on entend
     this.rayon = new THREE.Raycaster();
     this.avancer(1);
   }
@@ -26,7 +27,7 @@ export class Camera {
     this.l = l;
     this.h = h;
     this.c.aspect = l / h;
-    this.c.fov = Math.min(62, 34 * Math.max(1, (1.25 / this.c.aspect) ** 0.8));
+    this.fov = this.c.fov = Math.min(62, 34 * Math.max(1, (1.25 / this.c.aspect) ** 0.8));
     this.c.updateProjectionMatrix();
   }
   /** Déplacement relatif à l'écran : dx vers la droite, dy vers le bas. */

@@ -8,8 +8,10 @@ import { Decor } from './decor.js';
 import { Effets } from './effets.js';
 import { Reperes } from './reperes.js';
 import { Camera } from './camera.js';
+import { Regard } from './regard.js';
 
 const BRUME = 0xa8a59c;
+const demi = (fov) => Math.tan((fov * Math.PI) / 360);
 
 export class Scene {
   constructor(moteur, terrain, { parCamp, camp = 0 }) {
@@ -38,6 +40,7 @@ export class Scene {
     this.soldats = new Soldats(parCamp, T, M, qualite);
     this.effets = new Effets(terrain, qualite);
     this.reperes = new Reperes(terrain, parCamp);
+    this.regard = new Regard(this.camera, this.soldats, terrain);
     this.scene.add(this.sol.groupe, this.decor.groupe, this.soldats.groupe, this.reperes.groupe, this.effets.groupe);
     this.temps = 0;
   }
@@ -45,28 +48,40 @@ export class Scene {
   /** l, h : cadre de l'interface, dans lequel la caméra donne ses positions. */
   taille(l, h) {
     this.camera.taille(l, h);
-    this.effets.hauteur(this.moteur.px * 1.6);
   }
 
   animer(etat, dt, moi) {
     this.temps += dt;
-    this.camera.avancer(dt);
     this.sol.avancer(dt);
     this.sol.rafraichir(this.temps < 1 ? 99 : 3);
     this.soldats.avancer(etat, this.terrain, this.camera.c, dt, moi);
+    this.camera.avancer(dt);
+    this.regard.avancer(dt);
+    this.sol.fumee.ras.value = this.regard.part;
+    this.effets.hauteur(this.moteur.px * 1.6 * (demi(this.camera.fov) / demi(this.camera.c.fov)));
     this.decor.avancer(this.temps, dt);
     this.effets.avancer(dt);
   }
 
-  /** L'ombre suit la caméra et se resserre quand on zoome. foyer : { x, y, h, r } pour un cadrage libre. */
-  dessiner(foyer) {
+  /** Ce que la caméra regarde ; dans les yeux d'un soldat, ce qu'il a devant lui. */
+  #ombre() {
     const v = this.camera.v,
-      f = foyer || {
+      f = {
         x: v.x - Math.sin(v.tour) * v.d * 0.12,
         y: v.y - Math.cos(v.tour) * v.d * 0.12,
         h: v.h,
         r: Math.min(150, 16 + v.d * 0.88),
-      },
+      };
+    if (!this.regard.actif) return f;
+    const o = this.regard.ombre(),
+      k = this.regard.part;
+    for (const a in f) f[a] += (o[a] - f[a]) * k;
+    return f;
+  }
+
+  /** L'ombre suit la caméra et se resserre quand on zoome. foyer : { x, y, h, r } pour un cadrage libre. */
+  dessiner(foyer) {
+    const f = foyer || this.#ombre(),
       s = this.soleil,
       c = s.shadow.camera,
       r = f.r,

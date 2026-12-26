@@ -130,7 +130,8 @@ export class Effets {
     this.fumee.points.material.uniforms.e.value = this.feu.points.material.uniforms.e.value = h;
   }
 
-  tir(x0, y0, x1, y1, touche, dessus = 1.5) {
+  /** eclat : taille de la flamme, réduite pour celui qui tire quand on a ses yeux. */
+  tir(x0, y0, x1, y1, touche, dessus = 1.5, eclat = 1) {
     const T = this.terrain,
       R = this.r,
       z1 = T.sol(x1, y1) + (touche ? 1.2 : 0.1);
@@ -141,8 +142,8 @@ export class Effets {
         x = x0 + ux * 1.7,
         y = y0 + uy * 1.7,
         z = T.sol(x0, y0) + dessus;
-      this.feu.ajouter({ x, y: z, z: y, v: 0.09, s0: 1.7, s1: 2.6, c: [1, 0.72, 0.36], a: 1 });
-      this.feu.ajouter({ x, y: z, z: y, v: 0.06, s0: 0.7, s1: 0.9, c: [1, 0.95, 0.8], a: 1 });
+      this.feu.ajouter({ x, y: z, z: y, v: 0.09, s0: 1.7 * eclat, s1: 2.6 * eclat, c: [1, 0.72, 0.36], a: 1 });
+      this.feu.ajouter({ x, y: z, z: y, v: 0.06, s0: 0.7 * eclat, s1: 0.9 * eclat, c: [1, 0.95, 0.8], a: 1 });
       for (let i = 0; i < 2; i++)
         this.fumee.ajouter({
           x: x + ux * i * 0.5,

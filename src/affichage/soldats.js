@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { geometrie } from './ressources.js';
-import { cuireAnimations, outil } from './animations.js';
+import { ARTICULATIONS, NB_OS, OS_TETE, cuireAnimations, outil } from './animations.js';
 import { Pantin, lirePose } from './pantin.js';
 import { LARGEUR, HAUTEUR } from '../commun/terrain.js';
 import { borner } from '../commun/alea.js';
@@ -27,6 +27,10 @@ const GESTE = {
   [POSE.genou]: 'genou',
 };
 const FONDU = 0.22;
+const OEIL = new THREE.Vector3(0, 1.64, 0.085), // les yeux, au repos
+  DEMI_TOUR = new THREE.Quaternion(0, 1, 0, 0), // un modèle regarde vers +Z, une caméra vers -Z
+  SANS_TETE = 2, // dans aAnim.w, à la place du choix
+  SANS_ARME = 3; // et l'arme qu'il porte dans le dos, qui pendrait devant ses yeux
 
 const ENTETE = /* glsl */ `
 attribute vec2 os; attribute vec2 poids; attribute vec4 aAnim; uniform highp sampler2D uOs; vec4 l0,l1,l2;
@@ -34,7 +38,12 @@ void ligneOs(float o, float r, float w){ int x=int(o+.5)*3, y=int(r+.5); l0+=tex
 void calculerOs(){ l0=l1=l2=vec4(0.); float a=aAnim.z, b=1.-a; ligneOs(os.x,aAnim.x,poids.x*b); ligneOs(os.y,aAnim.x,poids.y*b); if(a>.001){ ligneOs(os.x,aAnim.y,poids.x*a); ligneOs(os.y,aAnim.y,poids.y*a); } }
 `;
 
-function animer(m, uOs, cle) {
+// Celui dont on a les yeux perd sa tête : elle se replie dans le col. Son ombre la garde.
+const AU_DOS = new Set(['creuse', 'genou']); // les gestes où les mains sont prises
+const COU = ARTICULATIONS.tete.toArray().map((v) => v.toFixed(3)),
+  REPLIER = `if (aAnim.w > 1.5 && abs(os.x - ${OS_TETE.toFixed(1)}) < .5 || aAnim.w > 2.5 && os.x > ${(NB_OS - 1.5).toFixed(1)}) p4 = vec4(${COU}, 1.);`;
+
+function animer(m, uOs, cle, replier = '') {
   m.onBeforeCompile = (s) => {
     s.uniforms.uOs = uOs;
     s.vertexShader = s.vertexShader
@@ -46,7 +55,7 @@ function animer(m, uOs, cle) {
       )
       .replace(
         '#include <begin_vertex>',
-        'vChoix = aAnim.w; vec4 p4 = vec4(position,1.); vec3 transformed = vec3(dot(l0,p4),dot(l1,p4),dot(l2,p4));',
+        `vChoix = aAnim.w > 1.5 ? 0. : aAnim.w; vec4 p4 = vec4(position,1.); ${replier} vec3 transformed = vec3(dot(l0,p4),dot(l1,p4),dot(l2,p4));`,
       );
     // Un soldat choisi s'éclaire en bleu, surtout sur ses contours : on le repère même dans une tranchée.
     s.fragmentShader = s.fragmentShader
@@ -86,6 +95,7 @@ export class Soldats {
         }),
         uOs,
         'soldat',
+        REPLIER,
       );
       const ombre = animer(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), uOs, 'soldatOmbre');
       this.lods.push(
@@ -123,6 +133,8 @@ export class Soldats {
     this.choisi = new Uint8Array(n);
     this.surligne = new Uint8Array(n);
     for (let i = 0; i < n; i++) this.temps[i] = (i * 0.7391) % 4;
+    this.sansReperes = false; // ni socles, ni épingles, ni halo
+    this.sansTete = -1; // celui dont on a les yeux
     this.#socles();
     this.#epingles(T);
     this.#pelles(T, M);
@@ -291,7 +303,7 @@ export class Soldats {
         tombe = mort ? this.tombes[i] : null,
         geste = this.#animer(i, s, tombe, dt),
         d = this.#placer(i, s, terrain, camera.position, tombe, dt);
-      this.#corps(i, camp, geste, d, mort, tombe, camp === moi, nb);
+      this.#corps(i, camp, d, mort, camp === moi, nb);
       if (mort) continue;
       if (geste === 'creuse') this.#pelle(i, nb);
       if (!this.sansReperes) this.#reperer(i, terrain, d, camp === moi, nb);
@@ -327,23 +339,49 @@ export class Soldats {
     return Math.hypot(cam.x - x, cam.y - h, cam.z - y);
   }
 
-  /** Son corps, plus ou moins détaillé selon la distance. */
-  #corps(i, camp, geste, d, mort, tombe, ami, nb) {
-    const [d0, d1] = this.seuils,
-      detail = d < d0 ? 0 : d < d1 ? 1 : 2,
-      m = this.lods[camp][detail],
-      k = nb.corps[camp][detail]++;
+  /** La place de son corps, dans this.m. */
+  #poser(i) {
     this.q.setFromAxisAngle(this.haut, Math.PI / 2 - this.cap[i]);
     this.p.set(this.x[i], this.h[i], this.y[i]);
     this.e.setScalar(this.#taille(i));
     this.m.compose(this.p, this.q, this.e);
+  }
+  /** Sa pose du moment, dans la texture d'animation : la sienne s'il est tombé, sinon celle de son geste. */
+  #ligne(i) {
+    return this.tombes[i] ? this.anim.libre + i : this.anim.ligne(this.geste[i], this.temps[i]);
+  }
+  /** Ce qu'il reste du geste d'avant, de 1 à 0. */
+  #fondu(i) {
+    const f = this.mele[i] < 1 ? 1 - this.mele[i] : 0;
+    return f * f * (3 - 2 * f);
+  }
+
+  /** Où sont ses yeux, et comment sa tête est tournée, même quand il tombe. */
+  oeil(i, place, sens) {
+    const d = this.anim.texture.image.data,
+      f = this.#fondu(i),
+      tete = lirePose(d, this.#ligne(i))[OS_TETE];
+    place.copy(OEIL).applyMatrix4(tete);
+    if (f > 0.001) place.lerp(this.ici.copy(OEIL).applyMatrix4(lirePose(d, this.avant[i])[OS_TETE]), f);
+    this.#poser(i);
+    place.applyMatrix4(this.m);
+    sens.setFromRotationMatrix(tete).premultiply(this.q).multiply(DEMI_TOUR);
+  }
+
+  /** Son corps, plus ou moins détaillé selon la distance. */
+  #corps(i, camp, d, mort, ami, nb) {
+    const [d0, d1] = this.seuils,
+      detail = d < d0 ? 0 : d < d1 ? 1 : 2,
+      m = this.lods[camp][detail],
+      k = nb.corps[camp][detail]++;
+    this.#poser(i);
     m.setMatrixAt(k, this.m);
-    const a = m.geometry.attributes.aAnim.array,
-      fondu = this.mele[i] < 1 ? 1 - this.mele[i] : 0;
-    a[k * 4] = tombe ? this.anim.libre + i : this.anim.ligne(geste, this.temps[i]);
+    const a = m.geometry.attributes.aAnim.array;
+    a[k * 4] = this.#ligne(i);
     a[k * 4 + 1] = this.avant[i];
-    a[k * 4 + 2] = fondu * fondu * (3 - 2 * fondu);
-    a[k * 4 + 3] = mort || !ami || this.sansReperes ? 0 : this.choisi[i] ? 1 : this.surligne[i] ? 0.5 : 0;
+    a[k * 4 + 2] = this.#fondu(i);
+    if (i === this.sansTete) a[k * 4 + 3] = AU_DOS.has(this.geste[i]) ? SANS_ARME : SANS_TETE;
+    else a[k * 4 + 3] = mort || !ami || this.sansReperes ? 0 : this.choisi[i] ? 1 : this.surligne[i] ? 0.5 : 0;
   }
 
   /** La pelle suit les mains de celui qui creuse ; this.m est encore la place de son corps. */

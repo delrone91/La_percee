@@ -83,6 +83,8 @@ Pour « Aller » et « Se cacher », les soldats passent par les tranchées tant
 
 **La forme de la troupe.** Pendant qu'un groupe marche ou attaque en terrain libre, une barre propose ligne, rectangle, carré, colonne ou rond, et deux poignées sur ses côtés l'élargissent, la resserrent ou la tournent. La forme choisie sert aussi aux ordres suivants (`src/commun/formation.js`, `src/interface/forme.js`).
 
+**Dans les yeux d'un soldat.** V, ou le bouton en bas à droite, met la caméra dans la tête d'un soldat choisi : on voit ses mains, son arme, ses camarades. La souris tourne la tête, la molette rapproche, et les ordres partent du centre de l'écran, pour lui ou pour tout son groupe. Il continue d'obéir et de se battre seul. S'il meurt, on tombe avec lui, puis la vue remonte. T fait remonter aussi : une tranchée se dessine vue d'en haut (`src/affichage/regard.js` pour la caméra, `src/interface/yeux.js` pour les commandes).
+
 **Sous le feu.** Au fond d'une tranchée, un soldat est très dur à toucher de loin ; la protection fond quand l'ennemi approche, et de près c'est du 50/50, au tir comme au corps à corps. Les soldats obéissent toujours, sauf des isolés : à 3 ou moins, à découvert et sous un feu nourri, ils courent à l'abri le plus proche (`src/bataille/combat.js`, réglages dans `src/commun/regles.js`).
 
 **À la fin de la bataille**, victoire ou défaite, le résultat est arrêté mais on garde la main : les soldats obéissent toujours, et l'ennemi qui reste se bat encore. Le bouton « Voir le bilan » ouvre la page de fin quand on veut.
@@ -122,6 +124,8 @@ document.addEventListener('ordre', (e) => {
 | Maj + chiffre, puis chiffre | Enregistrer un groupe, puis le rappeler (deux fois : y aller) |
 | Z Q S D, molette, clic molette | Déplacer, zoomer, tourner la caméra |
 | Maj + Z Q S D | Déplacer la caméra bien plus vite |
+| V | Voir par les yeux d'un soldat choisi, puis en sortir |
+| Q et D, dans ses yeux | Passer au voisin de gauche ou de droite |
 | Échap | Annuler |
 | Espace | Aller à la dernière alerte |
 

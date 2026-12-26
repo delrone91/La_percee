@@ -12,6 +12,7 @@ import { Forme } from './forme.js';
 import { Monde } from './monde.js';
 import { Roue } from './roue.js';
 import { Tableau } from './tableau.js';
+import { Yeux } from './yeux.js';
 
 const $ = (id) => document.getElementById(id),
   CAMP = 0;
@@ -51,7 +52,7 @@ export class Jeu {
     this.roue = new Roue($('roue'), $('jeu'), {
       surSurvol,
       duClic: (x, y) =>
-        reglages.clicEnnemi === 'Attaquer' && this.#sous(x, y, this.etat.ennemis()) >= 0 ? 'Attaquer' : 'Aller',
+        reglages.clicEnnemi === 'Attaquer' && this.sous(x, y, this.etat.ennemis()) >= 0 ? 'Attaquer' : 'Aller',
       signal: this.fil.signal,
     });
     this.choisis = new Set();
@@ -65,6 +66,7 @@ export class Jeu {
     this.fini = null; // le résultat, une fois la bataille finie
     this.forme = new Forme(this); // la forme des troupes en marche
     this.dessus = new Dessus(this, CAMP);
+    this.yeux = new Yeux(this); // la vue par les yeux d'un soldat
     this.taille();
     brancher(this);
     $('interface').hidden = false;
@@ -78,6 +80,7 @@ export class Jeu {
 
   /** Range tout : plus d'écouteurs, plus de calcul, mémoire rendue. */
   arreter() {
+    this.yeux.fermer();
     this.fil.abort();
     clearTimeout(this.minuteur);
     this.roue.fermer();
@@ -139,9 +142,14 @@ export class Jeu {
 
   /** Où l'on entend un bruit : distance à l'oreille du joueur, et côté. */
   #lieu(x, y) {
-    const v = this.scene.camera.v,
-      e = this.scene.camera.versEcran(borner(x, 0, LARGEUR), borner(y, 0, HAUTEUR));
-    return [Math.hypot(x - v.x, y - v.y, v.d * 0.62), borner((e.x / cadre.l - 0.5) * 1.8, -0.9, 0.9)];
+    const v = this.scene.camera.foyer,
+      dx = x - v.x,
+      dy = y - v.y,
+      d = Math.hypot(dx, dy, v.d * 0.62);
+    // Dans les yeux d'un soldat, on entend aussi ce qui se passe derrière lui.
+    if (this.yeux.actif) return [d, (0.9 * (dx * Math.cos(v.tour) - dy * Math.sin(v.tour))) / d];
+    const e = this.scene.camera.versEcran(borner(x, 0, LARGEUR), borner(y, 0, HAUTEUR));
+    return [d, borner((e.x / cadre.l - 0.5) * 1.8, -0.9, 0.9)];
   }
   #bruit(g, x, y, e) {
     const [d, p] = this.#lieu(x, y);
@@ -169,11 +177,12 @@ export class Jeu {
     this.#puces();
   }
   /** Le soldat sous la souris, ou -1. */
-  #sous(x, y, liste = this.etat.amis()) {
+  sous(x, y, liste = this.etat.amis()) {
     let m = -1,
       dm = 26;
-    const z = this.scene.camera.v.d < 40 ? 1.8 : 1;
+    const z = this.scene.camera.foyer.d < 40 ? 1.8 : 1;
     for (const i of liste) {
+      if (i === this.scene.regard.i) continue; // on a ses yeux : on ne le montre pas du doigt
       const p = this.scene.camera.versEcran(this.etat.x[i], this.etat.y[i], 1.1);
       if (!p.devant) continue;
       const d = Math.hypot(p.x - x, (p.y - y) * 0.8) / z;
@@ -207,7 +216,7 @@ export class Jeu {
 
   /** Un clic : sur un soldat, on le choisit ; sur une tranchée prévue, on l'ouvre ; ailleurs, on ne choisit plus personne. */
   cliquer(x, y, maj) {
-    const i = this.#sous(x, y),
+    const i = this.sous(x, y),
       fosse = i < 0 && !maj ? this.fosseSous(x, y) : null;
     if (fosse) {
       this.chantier = fosse.chantier;
@@ -227,7 +236,8 @@ export class Jeu {
   }
   /** Échap : on renonce à la dernière chose commencée. */
   renoncer() {
-    if (this.forme.tenue) this.forme.abandonner();
+    if (this.yeux.actif) this.yeux.sortir();
+    else if (this.forme.tenue) this.forme.abandonner();
     else if (this.trace) this.annulerTrace();
     else if (this.chantier !== null) this.chantier = null;
     else if (this.cadre) this.cadre = null;
@@ -272,15 +282,17 @@ export class Jeu {
     const ordre = ORDRE_DE[outil];
     let p = this.scene.camera.versSol(x, y);
     if (ordre === 'attaquer') {
-      const k = this.#sous(x, y, this.etat.ennemis());
+      const k = this.sous(x, y, this.etat.ennemis());
       if (k >= 0) p = { x: this.etat.x[k], y: this.etat.y[k] };
     } // droit sur l'homme visé, pas sur le sol derrière lui
+    if (!p && this.yeux.actif) return this.avertir('Vise le sol');
     if (!p || !ORDRES.includes(ordre)) return;
     if (!this.choisis.size) return this.avertir('Choisis d’abord tes soldats');
     if (outil === 'Rejoindre') {
       const t = this.fosseSous(x, y);
       return t ? this.rejoindre(t.chantier, maj) : this.avertir('Cette tranchée est déjà finie');
     }
+    if (ordre === 'creuser') this.yeux.sortir(); // une tranchée se dessine vue d'en haut
     if (ordre === 'creuser') return this.trace ? this.validerTrace() : this.tracer(maj);
     if (this.trace) this.annulerTrace();
     if (ordre === 'couper' && !this.aCouper(p.x, p.y)) return this.avertir('Pas de barbelés ici');
@@ -336,7 +348,7 @@ export class Jeu {
     const s = this.scene.camera.versSol(x, y);
     if (!s) return null;
     let m = null,
-      dm = 0.8 + this.scene.camera.v.d * 0.012;
+      dm = 0.8 + this.scene.camera.foyer.d * 0.012;
     for (const t of l) {
       const d = procheSurLigne(t.ech, s.x, s.y).d - t.large / 2;
       if (d < dm) {
@@ -393,9 +405,9 @@ export class Jeu {
           ? ''
           : this.forme.sous(s)
             ? 'grab'
-            : reglages.clicEnnemi === 'Attaquer' && this.choisis.size && this.#sous(s.x, s.y, this.etat.ennemis()) >= 0
+            : reglages.clicEnnemi === 'Attaquer' && this.choisis.size && this.sous(s.x, s.y, this.etat.ennemis()) >= 0
               ? 'crosshair'
-              : this.#sous(s.x, s.y) < 0 && this.fosseSous(s.x, s.y)
+              : this.sous(s.x, s.y) < 0 && this.fosseSous(s.x, s.y)
                 ? 'pointer'
                 : '';
     if (v !== this.vise) {
@@ -441,7 +453,8 @@ export class Jeu {
   }
 
   image(dt) {
-    this.#bouger(dt);
+    this.yeux.avancer(dt);
+    if (!this.yeux.actif) this.#bouger(dt);
     const E = this.etat,
       S = this.scene;
     for (let i = 0; i < E.n; i++) {
@@ -450,9 +463,9 @@ export class Jeu {
     }
     if (this.cadre && Math.abs(this.cadre.x1 - this.cadre.x0) > 6)
       for (const i of this.dansCadre(this.cadre)) S.soldats.surligne[i] = 1;
-    this.#viseur();
+    if (!this.yeux.actif) this.#viseur();
     const apercu = this.forme.apercu();
-    S.reperes.afficher(apercu || E.places(this.choisis), dt, !!apercu);
+    S.reperes.afficher(apercu || E.places(this.yeux.actif ? [this.scene.regard.i] : this.choisis), dt, !!apercu);
     this.monde.animer(dt);
     S.dessiner();
     this.tableau.animer(dt, cadre.l, cadre.h, this.roue.outils);

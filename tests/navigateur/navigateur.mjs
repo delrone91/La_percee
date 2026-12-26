@@ -30,6 +30,22 @@ export async function ouvrirNavigateur(t) {
   t.after(() => n.close());
   return n;
 }
+/** Une fausse capture de la souris. La vraie, même dans un navigateur invisible, enferme la souris de la personne qui
+    travaille sur la machine : aucun test ne doit la demander. */
+export const FAUSSE_CAPTURE = () => {
+  let prise = null;
+  const changer = (e) => {
+    if (prise === e) return;
+    prise = e;
+    setTimeout(() => document.dispatchEvent(new Event('pointerlockchange')));
+  };
+  Object.defineProperty(Document.prototype, 'pointerLockElement', { configurable: true, get: () => prise });
+  Document.prototype.exitPointerLock = () => changer(null);
+  Element.prototype.requestPointerLock = async function () {
+    if (window.CAPTURE_REFUSEE) throw new DOMException('refus', 'NotAllowedError');
+    changer(this);
+  };
+};
 /** Le jeu ouvert à une adresse donnée ; la liste `erreurs` doit rester vide. */
 export async function ouvrir(n, suite = '', { reglages = {}, taille = [1440, 810], intro = false } = {}) {
   const c = await n.createBrowserContext(),
@@ -45,6 +61,7 @@ export async function ouvrir(n, suite = '', { reglages = {}, taille = [1440, 810
       p.erreurs.push(m.text().slice(0, 300)),
   );
   p.on('requestfailed', (r) => p.erreurs.push('introuvable : ' + r.url()));
+  await p.evaluateOnNewDocument(FAUSSE_CAPTURE);
   await p.evaluateOnNewDocument(
     (r, i) => {
       Object.defineProperty(window, 'JEU', { get: () => window.APP && window.APP.jeu });

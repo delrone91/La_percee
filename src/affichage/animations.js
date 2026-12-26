@@ -449,4 +449,4 @@ export function cuireAnimations(libres = 0) {
   };
   return { texture: t, clips, ligne, modifier, libre: IMAGES * noms.length };
 }
-export { GESTES, A as ARTICULATIONS, COTE as COTES, OS as NB_OS };
+export { GESTES, A as ARTICULATIONS, COTE as COTES, OS as NB_OS, TETE as OS_TETE };

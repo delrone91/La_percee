@@ -120,6 +120,7 @@ export class Fumee {
     this.relief = r.t;
     this.loin = r.loin;
     this.temps = { value: 0 };
+    this.ras = { value: 0 }; // 1 : on la regarde du sol, à travers des dizaines de mètres de clair
     this.mesh = new THREE.Mesh(
       g,
       new THREE.ShaderMaterial({
@@ -135,13 +136,14 @@ export class Fumee {
           uLoin: { value: r.loin },
           uLoinT: { value: r.tailleLoin },
           uTemps: this.temps,
+          uRas: this.ras,
           uSoleil: { value: SOLEIL },
           uBornes: { value: new THREE.Vector2(y0, y1) },
         },
         vertexShader:
           'varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
         fragmentShader: /* glsl */ `
-        varying vec3 vP; uniform highp sampler3D uVolutes; uniform sampler2D uVue, uVueAvant, uRelief, uLoin; uniform vec2 uTaille, uReliefT, uLoinT, uBornes; uniform vec3 uSoleil; uniform float uVueMele, uTemps; uniform mat4 projectionMatrix;
+        varying vec3 vP; uniform highp sampler3D uVolutes; uniform sampler2D uVue, uVueAvant, uRelief, uLoin; uniform vec2 uTaille, uReliefT, uLoinT, uBornes; uniform vec3 uSoleil; uniform float uVueMele, uTemps, uRas; uniform mat4 projectionMatrix;
         const float E = ${EPAISSEUR.toFixed(1)};
         float sol(vec2 p){
           vec2 h=max(max(-p,p-uTaille),0.); float d=max(h.x,h.y), pres=textureLod(uRelief,(clamp(p,vec2(0.),uReliefT-1.)+.5)/uReliefT,0.).r; if(d<=0.) return pres;
@@ -156,12 +158,16 @@ export class Fumee {
         }
         void main(){
           vec3 o=cameraPosition, r=normalize(vP-o); float loin=length(vP-o), t=0.; if(o.y>uBornes.y) t=(uBornes.y-o.y)/min(r.y,-1e-4); if(t>=loin) discard;
-          float grain=.15+.7*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))), a=0., tz=-1., mince=E/float(PAS)*2.1; vec3 somme=vec3(0.); bool premier=true, sol0=false;
-          for(int i=0;i<PAS*2;i++){
-            vec3 p=o+r*t; float h=p.y-sol(p.xz); if(h<0.){ sol0=true; break; } if(t>loin||a>.985) break;
+          float grain=.15+.7*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))), a=0., tz=-1., mince=E/float(PAS)*2.1; vec3 somme=vec3(0.); bool premier=true, sol0=false, ras=uRas>.5, fin=false; const float SAUT=3.; float rase=99.; int vide=0;
+          for(int i=0;i<PAS*2+(ras?40:0);i++){
+            vec3 p=o+r*t; float h=p.y-sol(p.xz); if(h<0.){ sol0=true; break; } if(t>120.) rase=min(rase,h); if(t>loin||a>.985) break;
             if(h>E){ t+=max(mince*(1.+t*.035),(h-E)*.72/max(.25,-r.y+.35)); continue; }                       // au-dessus de la couche : on descend vite
-            float pas=mince*clamp(1./max(.16,abs(r.y)),1.,3.4)*(1.+t*.0035+max(0.,t-140.)*.02); if(premier){ premier=false; t+=pas*grain; continue; }
-            float c=cache(p.xz); if(c<.05){ t+=pas*1.5; continue; }
+            float pas=mince*clamp(1./max(.16,abs(r.y)),1.,ras?1.3:3.4)*(1.+t*.0035+max(0.,t-140.)*(ras?.045:.02)); if(premier){ premier=false; t+=pas*grain; continue; }
+            float c=cache(p.xz);
+            // Au ras du sol : de grands pas dans le clair, puis on revient au bord de la fumée et on la traverse finement. Sinon elle est rayée.
+            if(c<.05){ t+=ras&&!fin?SAUT:pas*1.5; if(++vide>3) fin=false; continue; }
+            vide=0;
+            if(ras&&!fin){ fin=true; t=max(pas*grain,t-SAUT+pas*grain); continue; }
             float hr=h/E, lointain=smoothstep(110.,240.,t), d=mix(densite(p,hr,c),.85*c*smoothstep(1.,.35,hr),lointain);      // au loin, un voile uni au lieu de volutes trop fines pour l'écran
             if(d>.01){
               #ifdef OMBRES
@@ -177,11 +183,12 @@ export class Fumee {
             t+=pas;
           }
           // Au loin, ce qui reste à découvert (une crête, un creux) est fermé par le voile : l'horizon reste net.
-          float ferme=(1.-a)*smoothstep(130.,230.,t)*(sol0||t<loin?1.:0.)*cache((o+r*min(t,loin)).xz); if(ferme>0.){ somme+=ferme*vec3(.118,.114,.108); a+=ferme; if(tz<0.) tz=t*.96; }
+          float ferme=(1.-a)*smoothstep(130.,230.,t)*(sol0?1.:ras?smoothstep(5.,1.5,rase):t<loin?1.:0.)*cache((o+r*min(t,loin)).xz); if(ferme>0.){ somme+=ferme*vec3(.118,.114,.108); a+=ferme; if(tz<0.) tz=t*.96; }
           // Chaque carré de 2 x 2 pixels partage sa valeur : le grain se voit deux fois moins.
           vec4 q4=vec4(somme,a); vec2 cote=1.-2.*mod(floor(gl_FragCoord.xy),2.); q4+=.5*dFdx(q4)*cote.x; q4+=.5*dFdy(q4)*cote.y; somme=max(q4.rgb,0.); a=clamp(q4.a,0.,1.);
           if(a<.004) discard; vec3 z=o+r*(tz<0.?t-.6:tz); vec4 e=projectionMatrix*viewMatrix*vec4(z,1.); gl_FragDepth=clamp(e.z/e.w*.5+.5,0.,1.);      // ce qui est devant la fumée reste devant
-          gl_FragColor=vec4(somme/a,a);
+          // Au bord, ce partage peut laisser beaucoup de lumière sur presque pas de fumée : un point blanc.
+          gl_FragColor=vec4(min(somme/a,vec3(.32+.4*pow(max(dot(r,uSoleil),0.),5.))),a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,

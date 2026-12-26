@@ -126,7 +126,7 @@ export class Monde {
     if (e.e === 'tir' && e.touche && e.x0 !== undefined) this.coups.set(e.k, [e.x1 - e.x0, e.y1 - e.y0]);
     if (e.e === 'tir') {
       const bas = [POSE.viseBas, POSE.accroupi].includes(this.etat.pose[e.i]);
-      F.tir(e.x0, e.y0, e.x1, e.y1, e.touche, bas ? 1.15 : 1.95);
+      F.tir(e.x0, e.y0, e.x1, e.y1, e.touche, bas ? 1.15 : 1.95, e.i === this.scene.regard.i ? 0.3 : 1);
       this.surBruit('tir', e.x0 ?? e.x1, e.y0 ?? e.y1, e);
     } else if (e.e === 'mine') {
       this.souffles.push(e);

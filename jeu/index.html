@@ -14,6 +14,7 @@
     <nav id="zones" hidden></nav>
     <div id="invite" class="etiquette" hidden>Clique pour percer</div>
 
+    <div id="paupieres"></div>
     <div id="cadre">
       <svg id="craie" aria-hidden="true" viewBox="0 0 1440 810"></svg>
       <div id="etiquettes"></div>
@@ -33,14 +34,22 @@
           <button type="button" class="etiquette bouton" id="effacer-trace" hidden>Effacer la dernière</button>
           <button type="button" class="etiquette bouton" id="non-creuser">Annuler</button>
         </div>
+        <div class="barre" id="yeux" role="group" aria-label="Dans les yeux d’un soldat" hidden>
+          <button type="button" class="etiquette bouton" id="yeux-gauche" aria-label="Soldat de gauche">‹ Q</button>
+          <div class="etiquette choisie" id="yeux-nom"></div>
+          <button type="button" class="etiquette bouton" id="yeux-droite" aria-label="Soldat de droite">D ›</button>
+          <button type="button" class="etiquette bouton" id="yeux-sortir">Sortir · V</button>
+        </div>
         <div class="barre" id="finie" hidden>
           <div class="etiquette" id="resultat"></div>
           <button type="button" class="etiquette bouton principal" id="voir-fin">Voir le bilan</button>
         </div>
         </div>
         <div id="groupes"></div>
+        <button type="button" class="etiquette bouton" id="regarder" hidden></button>
         <button type="button" class="etiquette bouton" id="quitter">Quitter</button>
       </div>
+      <div id="mire"></div>
       <div id="roue"></div>
     </div>
 

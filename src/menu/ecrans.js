@@ -371,6 +371,7 @@ const commandes = (L, m, a) => {
         ['Maj + Z Q S D', 'Se déplacer vite'],
         ['Molette', 'Zoomer sur un soldat'],
         ['Clic molette', 'Tourner et incliner'],
+        ['Touche V', 'Voir par ses yeux'],
       ],
     ],
     [
@@ -431,10 +432,10 @@ const commandes = (L, m, a) => {
       [166, 396],
       [366, 396],
     ].forEach(([x, y], i) => outil(i, x, y, 0.72));
-    let y = 612;
+    let y = 606;
     for (const [t, l] of S) {
       p.texte(t, 68, y, 30);
-      y = p.lignes(l, 68, 300, y + 44, 31) + 16;
+      y = p.lignes(l, 68, 300, y + 43, 30) + 15;
     }
   }
   return p;

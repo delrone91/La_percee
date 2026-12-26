@@ -291,10 +291,11 @@ export class Sol {
         // Hors du secteur, la carte ne dit plus rien : l'herbe pousse au hasard au lieu de s'étirer en bandes.
         c = mix(c, vec4(smoothstep(.46,.70,bruitV(p*.047+31.)*.7+bruitV(p*.13+9.)*.3), smoothstep(.62,.9,bruitV(p*.17+5.))*.35, .89, 0.), smoothstep(0.,9.,length(max(max(-p,p-uTaille),0.)))); float pente = 1. - vNormaleMonde.y;
         float grand = bruitV(p*.045)*.6+bruitV(p*.16)*.4, paroi = smoothstep(.34,.58,pente), retournee = c.a;
-        vec2 mur = abs(vNormaleMonde.x) > abs(vNormaleMonde.z) ? vMonde.zy : vMonde.xy;
+        // Sur une paroi, la photo se projette de face, selon la vraie direction du triangle : la normale adoucie se trompe dans les angles, et la boue s'étire.
+        vec3 face = abs(cross(dFdx(vMonde),dFdy(vMonde))); vec2 murX = vMonde.zy/2.6, murZ = vMonde.xy/2.6; float cote = smoothstep(.35,.65,face.x/(face.x+face.z+1e-9));
         vec3 boue = varie(uBoue,p,5.0), terre = varie(uTerre,p,3.6), nb = varie(uBoueN,p,5.0), nt = varie(uTerreN,p,3.6);
         vec3 sol = mix(boue*vec3(.60,.555,.50), terre*vec3(.80,.70,.575), retournee); mN = mix(nb,nt,retournee);
-        sol = mix(sol, texture2D(uBoue,mur/2.6).rgb*vec3(.66,.57,.46), paroi); mN = mix(mN, texture2D(uBoueN,mur/2.6).rgb, paroi);
+        sol = mix(sol, mix(texture2D(uBoue,murZ).rgb,texture2D(uBoue,murX).rgb,cote)*vec3(.66,.57,.46), paroi); mN = mix(mN, mix(texture2D(uBoueN,murZ).rgb,texture2D(uBoueN,murX).rgb,cote), paroi);
         sol *= mix(.72,1.26,grand); sol = mix(sol, sol*vec3(1.12,1.0,.82), bruitV(p*.09+7.)*.8);
         // Herbe morte, par touffes.
         float touffe = smoothstep(.34,.70,c.r*.92+(bruitV(p*1.3)-.5)*.62+(bruitV(p*6.)-.5)*.42);
