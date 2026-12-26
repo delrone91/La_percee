@@ -147,7 +147,6 @@ def cordon():
 
 def sacoche():
     p = Piece(); M = {'cuir': cuir('cuir', '#8a5029', .95), 'laiton': laiton(ech=2), 'fil': corde('fil', '#dccda6')}
-    def corps(c): q = c.copy(); f = 1 - max(abs(c.x) / 1.0, abs(c.z) / .84) ** 2; q.y -= .10 * max(0, f) * (c.y < 0); q += c.normalized() * bruit(c, 1.6, 3) * .05; return q
     bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=26, y_segments=22, size=.5); av = [Vector((v.co.x * 1.90, 0, v.co.y * 1.60)) for v in bm.verts]; fa = [[v.index for v in f.verts] for f in bm.faces]; bm.free()
     bomb = lambda x, z: max(0, 1 - abs(x / .97) ** 5) * max(0, 1 - abs(z / .82) ** 5)
     p.ajouter([(q.x, -.10 - .24 * bomb(q.x, q.z) - .03 * bruit(q, 1.5), q.z) for q in av], fa, 'cuir', W); p.boite((0, .02, 0), (1.92, .28, 1.62), 'cuir', W, None, .06, 3)

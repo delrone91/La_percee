@@ -10,27 +10,92 @@ void main(){ vec3 n=normalize(d); float h=max(n.y,0.); vec2 p=n.xz/(h+.22); floa
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
 }`;
-export const creerCiel = () => { const m = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { s: { value: SOLEIL } }, vertexShader: 'varying vec3 d; void main(){ d=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: CIEL })); m.frustumCulled = false; return m; };
+export const creerCiel = () => {
+  const m = new THREE.Mesh(
+    new THREE.SphereGeometry(600, 32, 16),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms: { s: { value: SOLEIL } },
+      vertexShader:
+        'varying vec3 d; void main(){ d=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: CIEL,
+    }),
+  );
+  m.frustumCulled = false;
+  return m;
+};
 
 export class Moteur {
-  static async creer(toile, qualite) { const T = await chargerTextures(window.TEXTURES, qualite === 'Légère' ? 2 : 8); return new Moteur(toile, T, window.MODELES, qualite); }
+  static async creer(toile, qualite) {
+    const T = await chargerTextures(window.TEXTURES, qualite === 'Légère' ? 2 : 8);
+    return new Moteur(toile, T, window.MODELES, qualite);
+  }
 
   constructor(toile, T, M, qualite) {
-    this.T = T; this.M = M; this.qualite = qualite; this.toile = toile; this.l = 1440; this.h = 810; this.fin = 1;
-    const r = this.rendu = new THREE.WebGLRenderer({ canvas: toile, antialias: true, powerPreference: 'high-performance' }); r.autoClear = false; r.info.autoReset = false;
-    r.toneMapping = THREE.NoToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
-    const s = new THREE.Scene(); s.add(creerCiel()); const p = new THREE.PMREMGenerator(r); this.environnement = p.fromScene(s, 0.02, 0.5, 900).texture; p.dispose(); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.12;
+    this.T = T;
+    this.M = M;
+    this.qualite = qualite;
+    this.toile = toile;
+    this.l = 1440;
+    this.h = 810;
+    this.fin = 1;
+    const r = (this.rendu = new THREE.WebGLRenderer({
+      canvas: toile,
+      antialias: true,
+      powerPreference: 'high-performance',
+    }));
+    r.autoClear = false;
+    r.info.autoReset = false;
+    r.toneMapping = THREE.NoToneMapping;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFShadowMap;
+    const s = new THREE.Scene();
+    s.add(creerCiel());
+    const p = new THREE.PMREMGenerator(r);
+    this.environnement = p.fromScene(s, 0.02, 0.5, 900).texture;
+    p.dispose();
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.12;
   }
 
   /** l, h : taille de la fenêtre, en points d'écran. La finesse dépend de la qualité et de la machine. */
   taille(l, h) {
-    const k = this.fin * ({ 'Légère': 0.75, Belle: Math.min(1.75, Math.max(1, devicePixelRatio)) }[this.qualite] || Math.min(1.25, devicePixelRatio)); this.l = l; this.h = h;
-    this.rendu.setPixelRatio(1); this.rendu.setSize(Math.max(2, Math.round(l * k)), Math.max(2, Math.round(h * k)), false); this.px = Math.round(h * k);
+    const k =
+      this.fin *
+      ({ Légère: 0.75, Belle: Math.min(1.75, Math.max(1, devicePixelRatio)) }[this.qualite] ||
+        Math.min(1.25, devicePixelRatio));
+    this.l = l;
+    this.h = h;
+    this.rendu.setPixelRatio(1);
+    this.rendu.setSize(Math.max(2, Math.round(l * k)), Math.max(2, Math.round(h * k)), false);
+    this.px = Math.round(h * k);
   }
   /** Compile les matières d'avance, en parallèle : sinon la première image se fait attendre. */
-  preparer(...l) { return Promise.all(l.map(([scene, camera]) => this.rendu.compileAsync(scene, camera))); }
-  debut() { this.rendu.info.reset(); this.rendu.setScissorTest(false); this.rendu.clear(); }
-  dessiner(scene, camera, profondeur = true) { if (profondeur) this.rendu.clearDepth(); this.rendu.render(scene, camera); }
+  preparer(...l) {
+    return Promise.all(l.map(([scene, camera]) => this.rendu.compileAsync(scene, camera)));
+  }
+  debut() {
+    this.rendu.info.reset();
+    this.rendu.setScissorTest(false);
+    this.rendu.clear();
+  }
+  dessiner(scene, camera, profondeur = true) {
+    if (profondeur) this.rendu.clearDepth();
+    this.rendu.render(scene, camera);
+  }
   /** Limite le dessin à un rectangle de la fenêtre (en fractions, origine en haut à gauche). */
-  limiter(z) { const r = this.rendu; if (!z) return r.setScissorTest(false); const c = r.domElement; r.setScissorTest(true); r.setScissor(Math.floor(z.x * c.width), Math.floor((1 - z.y - z.h) * c.height), Math.ceil(z.l * c.width), Math.ceil(z.h * c.height)); }
+  limiter(z) {
+    const r = this.rendu;
+    if (!z) return r.setScissorTest(false);
+    const c = r.domElement;
+    r.setScissorTest(true);
+    r.setScissor(
+      Math.floor(z.x * c.width),
+      Math.floor((1 - z.y - z.h) * c.height),
+      Math.ceil(z.l * c.width),
+      Math.ceil(z.h * c.height),
+    );
+  }
 }

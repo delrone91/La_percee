@@ -18,19 +18,36 @@ function hachage(x, y, g) {
 
 /** Bruit lisse entre 0 et 1. */
 export function bruit(x, y, g = 0) {
-  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
-  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
-  const a = hachage(xi, yi, g), b = hachage(xi + 1, yi, g), c = hachage(xi, yi + 1, g), d = hachage(xi + 1, yi + 1, g);
+  const xi = Math.floor(x),
+    yi = Math.floor(y),
+    fx = x - xi,
+    fy = y - yi;
+  const u = fx * fx * (3 - 2 * fx),
+    v = fy * fy * (3 - 2 * fy);
+  const a = hachage(xi, yi, g),
+    b = hachage(xi + 1, yi, g),
+    c = hachage(xi, yi + 1, g),
+    d = hachage(xi + 1, yi + 1, g);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
 /** Somme de plusieurs bruits de plus en plus fins, entre 0 et 1. */
 export function relief(x, y, octaves = 4, g = 0) {
-  let s = 0, a = 0.5, t = 0;
-  for (let i = 0; i < octaves; i++) { s += a * bruit(x, y, g + i); t += a; x *= 2.03; y *= 2.03; a *= 0.5; }
+  let s = 0,
+    a = 0.5,
+    t = 0;
+  for (let i = 0; i < octaves; i++) {
+    s += a * bruit(x, y, g + i);
+    t += a;
+    x *= 2.03;
+    y *= 2.03;
+    a *= 0.5;
+  }
   return s / t;
 }
 
 export const borner = (v, a, b) => (v < a ? a : v > b ? b : v);
-export const lisse = (a, b, x) => { const t = borner((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-export const melange = (a, b, t) => a + (b - a) * t;
+export const lisse = (a, b, x) => {
+  const t = borner((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};

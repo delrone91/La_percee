@@ -1,0 +1,10 @@
+node_modules/
+jeu/
+docs/
+modeles/
+outils/carte/sorties/
+index.html
+package-lock.json
+*.md
+# Des listes de coordonnées : une ligne par tranchée, pas une par nombre.
+src/commun/carte.js

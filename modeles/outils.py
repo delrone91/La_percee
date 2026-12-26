@@ -1,7 +1,7 @@
 """Outils communs aux modèles : formes de base, matières, cuisson et export.
 
 Repère : mètres, Z vers le haut, le soldat regarde vers -Y. L'export passe en Y vers le haut, regard vers +Z."""
-import base64, json, math, os, sys
+import base64, json, math, os, sys      # json et math servent aussi aux scripts qui font « from outils import * »
 import bpy, bmesh
 import numpy as np
 from mathutils import Matrix, Vector, noise

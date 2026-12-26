@@ -1,140 +1,1207 @@
 <!doctype html>
 <html lang="fr">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Carte de La Percée</title>
-<style>
-@font-face { font-family: 'Goudy Bookletter 1911'; src: url('../../../jeu/polices/goudy-bookletter-1911.woff2') format('woff2'); }
-@font-face { font-family: 'Libre Franklin'; src: url('../../../jeu/polices/libre-franklin.woff2') format('woff2'); font-weight: 100 900; }
-:root { --papier: #e9e0cb; --marge: #ded3b9; --encre: #211a10; --doux: #5f5340; --filet: #b9ab8b; --bleu: #1f5fb4; --rouge: #c2281a; --alerte: #7a4a00; }
-* { box-sizing: border-box; } html, body { margin: 0; height: 100%; } [hidden] { display: none !important; }
-body { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 340px; background: var(--papier); color: var(--encre); font: 500 14px/1.45 'Libre Franklin', system-ui, sans-serif; }
-#vue { position: relative; overflow: hidden; min-height: 0; background: #cfc3a6; } #carte { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; } #carte.tire { cursor: grabbing; }
-aside { grid-row: 1 / 3; grid-column: 2; overflow-y: auto; padding: 18px 20px 28px; background: var(--marge); border-left: 1px solid var(--filet); }
-h1 { margin: 0 0 12px; font: 400 27px/1.15 'Goudy Bookletter 1911', serif; } h2 { margin: 22px 0 6px; font: 400 20px/1.2 'Goudy Bookletter 1911', serif; }
-button, select { font: inherit; color: inherit; background: var(--papier); border: 1px solid var(--filet); border-radius: 4px; padding: 5px 11px; cursor: pointer; } button:hover, select:hover { border-color: var(--doux); } button[aria-pressed='true'] { background: var(--encre); border-color: var(--encre); color: var(--papier); }
-:focus-visible { outline: 2px solid var(--bleu); outline-offset: 2px; }
-#versions { display: flex; gap: 6px; } label { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; } input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--encre); }
-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td { padding: 4px 0; text-align: right; font-weight: 500; border-bottom: 1px solid var(--filet); } th:first-child, td:first-child { text-align: left; color: var(--doux); } thead th { font-weight: 700; }
-.cle { display: inline-block; width: 11px; height: 11px; border-radius: 6px; margin-right: 6px; vertical-align: -1px; } .c0 { background: var(--bleu); } .c1 { background: var(--rouge); }
-#journal { margin: 0; padding: 0; list-style: none; max-height: 300px; overflow-y: auto; border-top: 1px solid var(--filet); } #journal button { display: grid; grid-template-columns: 46px 1fr; width: 100%; padding: 5px 4px; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--filet); border-radius: 0; } #journal button:hover { background: var(--papier); } #journal time { color: var(--doux); font-variant-numeric: tabular-nums; } .alerte { color: var(--alerte); font-weight: 700; }
-#temps { grid-column: 1; padding: 8px 18px 12px; border-top: 1px solid var(--filet); } #ligne { display: flex; align-items: center; gap: 12px; } #curseur { display: block; width: calc(100% - 88px); margin: 0 0 8px -8px; accent-color: var(--encre); } #heure { min-width: 48px; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; } #courbe { display: block; width: 100%; height: 74px; cursor: crosshair; }
-#bulle { position: absolute; pointer-events: none; max-width: 260px; padding: 6px 10px; background: var(--encre); color: var(--papier); border-radius: 4px; font-size: 13px; line-height: 1.4; } #bulle b { display: block; font-size: 14px; }
-#aide { position: absolute; left: 14px; bottom: 12px; padding: 3px 9px; font-size: 13px; color: var(--encre); background: rgb(233 224 203 / .88); border-radius: 4px; } #fiche p { margin: 2px 0; } .rien { color: var(--doux); }
-@media (max-width: 860px) { body { height: auto; min-height: 100%; grid-template: 62vh auto auto / minmax(0, 1fr); } aside { grid-row: 3; grid-column: 1; border-left: 0; border-top: 1px solid var(--filet); } }
-</style>
-</head>
-<body>
-<main id="vue"><canvas id="carte" aria-label="Le champ de bataille vu de dessus"></canvas><div id="aide">Molette : zoomer. Glisser : déplacer. Clic : suivre un soldat.</div><div id="bulle" hidden></div></main>
-<aside><h1 id="titre"></h1><div id="versions" role="group" aria-label="Version"></div><div id="chiffres"></div><section id="fiche" hidden></section><h2>Calques</h2><div id="calques"></div><h2 id="titreJournal">Journal</h2><ul id="journal"></ul></aside>
-<footer id="temps"><canvas id="courbe" aria-label="Soldats debout au fil du temps"></canvas><input id="curseur" type="range" min="0" value="0" aria-label="Temps"><div id="ligne"><button id="jouer" type="button">Lire</button><span id="heure">00:00</span><select id="vitesse" aria-label="Vitesse"><option value="5">x5</option><option value="15" selected>x15</option><option value="40">x40</option></select></div></footer>
-<script>
-const D = /*DONNEES*/null, C = D.carte, $ = (id) => document.getElementById(id), COUL = ['#1f5fb4', '#c2281a'], RGB = [[31, 95, 180], [194, 40, 26]], CAMP = ['bleu', 'rouge'], F = 5;       // F : finesse du fond, en points par mètre
-const ETATS = ['au repos', 'en marche', 'à l’assaut', 'caché', 'creuse', 'en fuite', 'mort', 'au génie'], VERBES = { aller: 'aller', attaquer: 'attaquer', cacher: 'se cacher', creuser: 'creuser', pieger: 'piéger', couper: 'couper' };
-const octets = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)), mm = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s) % 60).padStart(2, '0')}`, toile = (l, h) => Object.assign(document.createElement('canvas'), { width: Math.round(l), height: Math.round(h) }), el = (n, t, c) => { const e = document.createElement(n); if (t !== undefined) e.textContent = t; if (c) e.className = c; return e; };
-const BILAN = D.mode === 'bilan', E = { v: 0, t: 0, joue: false, soldat: null, vue: null, survol: null };
-for (const v of D.versions) if (!BILAN) { v.X = new Uint16Array(octets(v.xy).buffer); v.S = octets(v.etats); v.mort = new Float64Array(v.n).fill(Infinity); for (const m of v.morts) v.mort[m[1]] = m[0] / 10; v.bilanRouges = Array.from({ length: v.parCamp }, (_, i) => v.S[i + v.parCamp] & 15).some((e) => e !== 6); v.parSoldat = new Map(); for (const c of v.chemins) { if (!v.parSoldat.has(c[1])) v.parSoldat.set(c[1], []); v.parSoldat.get(c[1]).push(c); } }
-const CALQUES = BILAN ? [['passages', 'Où passent les soldats', 1], ['morts', 'Où ils meurent', 0], ['camp0', 'Camp bleu', 1], ['camp1', 'Camp rouge', 1], ['tranchees', 'Tranchées et barbelés', 1]]
-  : [['soldats', 'Soldats', 1], ['trajets', 'Trajets des 40 dernières secondes', 1], ['tout', 'Tous les trajets depuis le début', D.mode === 'trajet'], ['prevus', 'Chemins calculés', D.mode === 'trajet'], ['ordres', 'Ordres en cours', 1], ['morts', 'Morts', 1], ['tranchees', 'Tranchées et barbelés', 1], ['anomalies', 'Anomalies', 1]];
-const hash = new URLSearchParams(location.hash.slice(1)), voulus = hash.get('calques')?.split(','), actif = Object.fromEntries(CALQUES.map(([k, , d]) => [k, voulus ? voulus.includes(k) : !!d]));
-const V = () => D.versions[E.v], DUREE = BILAN ? 0 : Math.max(...D.versions.map((v) => v.images - 1)), pos = (v, i, t) => { const k = Math.min(v.images - 1, Math.max(0, t)), a = Math.floor(k), b = Math.min(v.images - 1, a + 1), u = k - a, p = (a * v.n + i) * 2, q = (b * v.n + i) * 2; return [(v.X[p] * (1 - u) + v.X[q] * u) / 100, (v.X[p + 1] * (1 - u) + v.X[q + 1] * u) / 100]; }, etat = (v, i, t) => v.S[Math.min(v.images - 1, Math.floor(t)) * v.n + i], camp = (v, i) => (i < v.parCamp ? 0 : 1), present = (v, i, t) => t < v.mort[i] && (etat(v, i, t) & 15) !== 6;
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Carte de La Percée</title>
+    <style>
+      @font-face {
+        font-family: 'Goudy Bookletter 1911';
+        src: url('../../../jeu/polices/goudy-bookletter-1911.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'Libre Franklin';
+        src: url('../../../jeu/polices/libre-franklin.woff2') format('woff2');
+        font-weight: 100 900;
+      }
+      :root {
+        --papier: #e9e0cb;
+        --marge: #ded3b9;
+        --encre: #211a10;
+        --doux: #5f5340;
+        --filet: #b9ab8b;
+        --bleu: #1f5fb4;
+        --rouge: #c2281a;
+        --alerte: #7a4a00;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        display: grid;
+        grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 340px;
+        background: var(--papier);
+        color: var(--encre);
+        font:
+          500 14px/1.45 'Libre Franklin',
+          system-ui,
+          sans-serif;
+      }
+      #vue {
+        position: relative;
+        overflow: hidden;
+        min-height: 0;
+        background: #cfc3a6;
+      }
+      #carte {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        cursor: grab;
+        touch-action: none;
+      }
+      #carte.tire {
+        cursor: grabbing;
+      }
+      aside {
+        grid-row: 1 / 3;
+        grid-column: 2;
+        overflow-y: auto;
+        padding: 18px 20px 28px;
+        background: var(--marge);
+        border-left: 1px solid var(--filet);
+      }
+      h1 {
+        margin: 0 0 12px;
+        font:
+          400 27px/1.15 'Goudy Bookletter 1911',
+          serif;
+      }
+      h2 {
+        margin: 22px 0 6px;
+        font:
+          400 20px/1.2 'Goudy Bookletter 1911',
+          serif;
+      }
+      button,
+      select {
+        font: inherit;
+        color: inherit;
+        background: var(--papier);
+        border: 1px solid var(--filet);
+        border-radius: 4px;
+        padding: 5px 11px;
+        cursor: pointer;
+      }
+      button:hover,
+      select:hover {
+        border-color: var(--doux);
+      }
+      button[aria-pressed='true'] {
+        background: var(--encre);
+        border-color: var(--encre);
+        color: var(--papier);
+      }
+      :focus-visible {
+        outline: 2px solid var(--bleu);
+        outline-offset: 2px;
+      }
+      #versions {
+        display: flex;
+        gap: 6px;
+      }
+      label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 3px 0;
+        cursor: pointer;
+      }
+      input[type='checkbox'] {
+        width: 16px;
+        height: 16px;
+        accent-color: var(--encre);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums;
+      }
+      th,
+      td {
+        padding: 4px 0;
+        text-align: right;
+        font-weight: 500;
+        border-bottom: 1px solid var(--filet);
+      }
+      th:first-child,
+      td:first-child {
+        text-align: left;
+        color: var(--doux);
+      }
+      thead th {
+        font-weight: 700;
+      }
+      .cle {
+        display: inline-block;
+        width: 11px;
+        height: 11px;
+        border-radius: 6px;
+        margin-right: 6px;
+        vertical-align: -1px;
+      }
+      .c0 {
+        background: var(--bleu);
+      }
+      .c1 {
+        background: var(--rouge);
+      }
+      #journal {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        max-height: 300px;
+        overflow-y: auto;
+        border-top: 1px solid var(--filet);
+      }
+      #journal button {
+        display: grid;
+        grid-template-columns: 46px 1fr;
+        width: 100%;
+        padding: 5px 4px;
+        text-align: left;
+        background: none;
+        border: 0;
+        border-bottom: 1px solid var(--filet);
+        border-radius: 0;
+      }
+      #journal button:hover {
+        background: var(--papier);
+      }
+      #journal time {
+        color: var(--doux);
+        font-variant-numeric: tabular-nums;
+      }
+      .alerte {
+        color: var(--alerte);
+        font-weight: 700;
+      }
+      #temps {
+        grid-column: 1;
+        padding: 8px 18px 12px;
+        border-top: 1px solid var(--filet);
+      }
+      #ligne {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      #curseur {
+        display: block;
+        width: calc(100% - 88px);
+        margin: 0 0 8px -8px;
+        accent-color: var(--encre);
+      }
+      #heure {
+        min-width: 48px;
+        font-size: 17px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      #courbe {
+        display: block;
+        width: 100%;
+        height: 74px;
+        cursor: crosshair;
+      }
+      #bulle {
+        position: absolute;
+        pointer-events: none;
+        max-width: 260px;
+        padding: 6px 10px;
+        background: var(--encre);
+        color: var(--papier);
+        border-radius: 4px;
+        font-size: 13px;
+        line-height: 1.4;
+      }
+      #bulle b {
+        display: block;
+        font-size: 14px;
+      }
+      #aide {
+        position: absolute;
+        left: 14px;
+        bottom: 12px;
+        padding: 3px 9px;
+        font-size: 13px;
+        color: var(--encre);
+        background: rgb(233 224 203 / 0.88);
+        border-radius: 4px;
+      }
+      #fiche p {
+        margin: 2px 0;
+      }
+      .rien {
+        color: var(--doux);
+      }
+      @media (max-width: 860px) {
+        body {
+          height: auto;
+          min-height: 100%;
+          grid-template: 62vh auto auto / minmax(0, 1fr);
+        }
+        aside {
+          grid-row: 3;
+          grid-column: 1;
+          border-left: 0;
+          border-top: 1px solid var(--filet);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="vue">
+      <canvas id="carte" aria-label="Le champ de bataille vu de dessus"></canvas>
+      <div id="aide">Molette : zoomer. Glisser : déplacer. Clic : suivre un soldat.</div>
+      <div id="bulle" hidden></div>
+    </main>
+    <aside>
+      <h1 id="titre"></h1>
+      <div id="versions" role="group" aria-label="Version"></div>
+      <div id="chiffres"></div>
+      <section id="fiche" hidden></section>
+      <h2>Calques</h2>
+      <div id="calques"></div>
+      <h2 id="titreJournal">Journal</h2>
+      <ul id="journal"></ul>
+    </aside>
+    <footer id="temps">
+      <canvas id="courbe" aria-label="Soldats debout au fil du temps"></canvas
+      ><input id="curseur" type="range" min="0" value="0" aria-label="Temps" />
+      <div id="ligne">
+        <button id="jouer" type="button">Lire</button><span id="heure">00:00</span
+        ><select id="vitesse" aria-label="Vitesse">
+          <option value="5">x5</option>
+          <option value="15" selected>x15</option>
+          <option value="40">x40</option>
+        </select>
+      </div>
+    </footer>
+    <script>
+      const D = /*DONNEES*/ null,
+        C = D.carte,
+        $ = (id) => document.getElementById(id),
+        COUL = ['#1f5fb4', '#c2281a'],
+        RGB = [
+          [31, 95, 180],
+          [194, 40, 26],
+        ],
+        CAMP = ['bleu', 'rouge'],
+        F = 5; // F : finesse du fond, en points par mètre
+      const ETATS = ['au repos', 'en marche', 'à l’assaut', 'caché', 'creuse', 'en fuite', 'mort', 'au génie'],
+        VERBES = {
+          aller: 'aller',
+          attaquer: 'attaquer',
+          cacher: 'se cacher',
+          creuser: 'creuser',
+          pieger: 'piéger',
+          couper: 'couper',
+        };
+      const octets = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)),
+        mm = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s) % 60).padStart(2, '0')}`,
+        toile = (l, h) =>
+          Object.assign(document.createElement('canvas'), { width: Math.round(l), height: Math.round(h) }),
+        el = (n, t, c) => {
+          const e = document.createElement(n);
+          if (t !== undefined) e.textContent = t;
+          if (c) e.className = c;
+          return e;
+        };
+      const BILAN = D.mode === 'bilan',
+        E = { v: 0, t: 0, joue: false, soldat: null, vue: null, survol: null };
+      for (const v of D.versions)
+        if (!BILAN) {
+          v.X = new Uint16Array(octets(v.xy).buffer);
+          v.S = octets(v.etats);
+          v.mort = new Float64Array(v.n).fill(Infinity);
+          for (const m of v.morts) v.mort[m[1]] = m[0] / 10;
+          v.bilanRouges = Array.from({ length: v.parCamp }, (_, i) => v.S[i + v.parCamp] & 15).some((e) => e !== 6);
+          v.parSoldat = new Map();
+          for (const c of v.chemins) {
+            if (!v.parSoldat.has(c[1])) v.parSoldat.set(c[1], []);
+            v.parSoldat.get(c[1]).push(c);
+          }
+        }
+      const CALQUES = BILAN
+        ? [
+            ['passages', 'Où passent les soldats', 1],
+            ['morts', 'Où ils meurent', 0],
+            ['camp0', 'Camp bleu', 1],
+            ['camp1', 'Camp rouge', 1],
+            ['tranchees', 'Tranchées et barbelés', 1],
+          ]
+        : [
+            ['soldats', 'Soldats', 1],
+            ['trajets', 'Trajets des 40 dernières secondes', 1],
+            ['tout', 'Tous les trajets depuis le début', D.mode === 'trajet'],
+            ['prevus', 'Chemins calculés', D.mode === 'trajet'],
+            ['ordres', 'Ordres en cours', 1],
+            ['morts', 'Morts', 1],
+            ['tranchees', 'Tranchées et barbelés', 1],
+            ['anomalies', 'Anomalies', 1],
+          ];
+      const hash = new URLSearchParams(location.hash.slice(1)),
+        voulus = hash.get('calques')?.split(','),
+        actif = Object.fromEntries(CALQUES.map(([k, , d]) => [k, voulus ? voulus.includes(k) : !!d]));
+      const V = () => D.versions[E.v],
+        DUREE = BILAN ? 0 : Math.max(...D.versions.map((v) => v.images - 1)),
+        pos = (v, i, t) => {
+          const k = Math.min(v.images - 1, Math.max(0, t)),
+            a = Math.floor(k),
+            b = Math.min(v.images - 1, a + 1),
+            u = k - a,
+            p = (a * v.n + i) * 2,
+            q = (b * v.n + i) * 2;
+          return [(v.X[p] * (1 - u) + v.X[q] * u) / 100, (v.X[p + 1] * (1 - u) + v.X[q + 1] * u) / 100];
+        },
+        etat = (v, i, t) => v.S[Math.min(v.images - 1, Math.floor(t)) * v.n + i],
+        camp = (v, i) => (i < v.parCamp ? 0 : 1),
+        present = (v, i, t) => t < v.mort[i] && (etat(v, i, t) & 15) !== 6;
 
-// --- le fond : relief ombré, eau, murs, postes -------------------------------------------------------------
-const fond = toile(C.l * F, C.h * F); {
-  const h = new Int16Array(octets(C.relief).buffer), g = fond.getContext('2d'), p = toile(C.rl, C.rh), q = p.getContext('2d'), im = q.createImageData(C.rl, C.rh), H = (x, y) => h[Math.max(0, Math.min(C.rh - 1, y)) * C.rl + Math.max(0, Math.min(C.rl - 1, x))] / 100;
-  for (let y = 0; y < C.rh; y++) for (let x = 0; x < C.rl; x++) { const o = Math.max(-1, Math.min(1, ((H(x + 1, y) - H(x - 1, y)) * 0.8 + (H(x, y + 1) - H(x, y - 1)) * 0.6) * 0.55)), k = (y * C.rl + x) * 4, z = 1 + o * 0.17 + H(x, y) * 0.006; im.data.set([226 * z, 215 * z, 190 * z, 255], k); }
-  q.putImageData(im, 0, 0); g.imageSmoothingQuality = 'high'; g.drawImage(p, 0, 0, fond.width, fond.height); g.scale(F, F); g.fillStyle = 'rgba(94,116,122,.42)'; for (const [x, y, r] of C.mares) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
-  g.strokeStyle = 'rgba(60,46,24,.75)'; g.setLineDash([1.6, 1.4]); g.lineWidth = 0.35; for (const [, x, y, r] of C.positions) { g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); } g.setLineDash([]);
-}
-const M = (g, k) => { const v = E.vue; g.setTransform(v.k * k, 0, 0, v.k * k, v.x * k, v.y * k); };
-const chaine = (g, l) => { g.beginPath(); l.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.stroke(); };
+      // --- le fond : relief ombré, eau, murs, postes -------------------------------------------------------------
+      const fond = toile(C.l * F, C.h * F);
+      {
+        const h = new Int16Array(octets(C.relief).buffer),
+          g = fond.getContext('2d'),
+          p = toile(C.rl, C.rh),
+          q = p.getContext('2d'),
+          im = q.createImageData(C.rl, C.rh),
+          H = (x, y) => h[Math.max(0, Math.min(C.rh - 1, y)) * C.rl + Math.max(0, Math.min(C.rl - 1, x))] / 100;
+        for (let y = 0; y < C.rh; y++)
+          for (let x = 0; x < C.rl; x++) {
+            const o = Math.max(
+                -1,
+                Math.min(1, ((H(x + 1, y) - H(x - 1, y)) * 0.8 + (H(x, y + 1) - H(x, y - 1)) * 0.6) * 0.55),
+              ),
+              k = (y * C.rl + x) * 4,
+              z = 1 + o * 0.17 + H(x, y) * 0.006;
+            im.data.set([226 * z, 215 * z, 190 * z, 255], k);
+          }
+        q.putImageData(im, 0, 0);
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(p, 0, 0, fond.width, fond.height);
+        g.scale(F, F);
+        g.fillStyle = 'rgba(94,116,122,.42)';
+        for (const [x, y, r] of C.mares) {
+          g.beginPath();
+          g.arc(x, y, r, 0, 7);
+          g.fill();
+        }
+        g.strokeStyle = 'rgba(60,46,24,.75)';
+        g.setLineDash([1.6, 1.4]);
+        g.lineWidth = 0.35;
+        for (const [, x, y, r] of C.positions) {
+          g.beginPath();
+          g.arc(x, y, r, 0, 7);
+          g.stroke();
+        }
+        g.setLineDash([]);
+      }
+      const M = (g, k) => {
+        const v = E.vue;
+        g.setTransform(v.k * k, 0, 0, v.k * k, v.x * k, v.y * k);
+      };
+      const chaine = (g, l) => {
+        g.beginPath();
+        l.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y));
+        g.stroke();
+      };
 
-function tranchees(g, v) {
-  g.lineJoin = g.lineCap = 'round'; for (const pas of [0, 1]) { g.strokeStyle = pas ? '#8b7a57' : '#4a3c24'; for (const t of C.tranchees) { g.lineWidth = t.large + (pas ? -0.7 : 0.3); chaine(g, t.points); } if (v.tranchees) for (const t of v.tranchees) { g.lineWidth = t.large + (pas ? -0.7 : 0.3); for (let i = 1; i < t.points.length; i++) if (t.quand[i] >= 0 && t.quand[i] <= E.t && t.quand[i - 1] >= 0 && t.quand[i - 1] <= E.t) chaine(g, [t.points[i - 1], t.points[i]].map((p) => p.map((q) => q / 10))); } }
-  if (v.tranchees) { g.strokeStyle = 'rgba(74,60,36,.8)'; g.lineWidth = 0.4; g.setLineDash([1.2, 1.2]); for (const t of v.tranchees) if (t.t <= E.t && t.quand.some((q) => q < 0 || q > E.t)) chaine(g, t.points.map((p) => p.map((q) => q / 10))); g.setLineDash([]); }
-  const coupe = new Map((v.fils || []).map(([t, i]) => [i, t])); g.lineWidth = 0.35; g.strokeStyle = '#3a3226'; C.fils.forEach(([x, y, a], i) => { if (coupe.get(i) <= E.t) return; const c = Math.cos(a), s = Math.sin(a); g.beginPath(); for (let u = -2.4; u < 2.4; u += 1.2) { g.moveTo(x + c * u - s * 0.6, y + s * u + c * 0.6); g.lineTo(x + c * (u + 1.2) + s * 0.6, y + s * (u + 1.2) - c * 0.6); g.moveTo(x + c * u + s * 0.6, y + s * u - c * 0.6); g.lineTo(x + c * (u + 1.2) - s * 0.6, y + s * (u + 1.2) + c * 0.6); } g.stroke(); });
-}
-const cumuls = new Map();
-/** Tous les trajets, dessinés une fois puis complétés : on ne recommence que si on remonte le temps. */
-function cumul(v) {
-  let c = cumuls.get(v); if (!c) cumuls.set(v, c = { t: toile(C.l * F, C.h * F), k: 0 }); const g = c.t.getContext('2d'), fin = Math.min(v.images - 1, Math.floor(E.t)); if (fin < c.k) { g.clearRect(0, 0, c.t.width, c.t.height); c.k = 0; } if (fin === c.k) return c.t;
-  g.setTransform(F / 100, 0, 0, F / 100, 0, 0); g.lineWidth = D.mode === 'trajet' ? 34 : 26; g.lineCap = 'round'; for (const q of [0, 1]) { g.strokeStyle = COUL[q]; g.globalAlpha = D.mode === 'trajet' ? 0.55 : 0.13; g.beginPath(); for (let k = c.k; k < fin; k++) for (let i = q * v.parCamp; i < (q + 1) * v.parCamp; i++) { const a = (k * v.n + i) * 2, b = a + v.n * 2; if (k + 1 > v.mort[i] || (v.X[a] === v.X[b] && v.X[a + 1] === v.X[b + 1]) || (v.S[k * v.n + i] & 15) === 6) continue; g.moveTo(v.X[a], v.X[a + 1]); g.lineTo(v.X[b], v.X[b + 1]); } g.stroke(); } g.globalAlpha = 1; c.k = fin; return c.t;
-}
-const chaleurs = new Map();
-/** Une couleur par camp, du transparent au plein ; la racine fait ressortir les zones peu fréquentées. */
-function chaleur(v, quoi, c) {
-  const cle = quoi + c + E.v; if (chaleurs.has(cle)) return chaleurs.get(cle); const s = v[quoi][c], m = Math.max(...D.versions.flatMap((w) => [...w[quoi][0], ...w[quoi][1]])) || 1, t = toile(v.cl, v.ch), g = t.getContext('2d'), im = g.createImageData(v.cl, v.ch);
-  s.forEach((n, i) => { if (n) im.data.set([...RGB[c], 235 * Math.min(1, (n / m) ** (quoi === 'morts' ? 0.6 : 0.5))], i * 4); }); g.putImageData(im, 0, 0); chaleurs.set(cle, t); return t;
-}
-const signe = (g, x, y, r, c) => { g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y + r * 0.75); g.lineTo(x - r, y + r * 0.75); g.closePath(); g.fillStyle = '#ffd36b'; g.fill(); g.strokeStyle = c; g.lineWidth = r * 0.22; g.stroke(); g.fillStyle = c; g.fillRect(x - r * 0.1, y - r * 0.4, r * 0.2, r * 0.6); g.fillRect(x - r * 0.1, y + r * 0.34, r * 0.2, r * 0.2); };
+      function tranchees(g, v) {
+        g.lineJoin = g.lineCap = 'round';
+        for (const pas of [0, 1]) {
+          g.strokeStyle = pas ? '#8b7a57' : '#4a3c24';
+          for (const t of C.tranchees) {
+            g.lineWidth = t.large + (pas ? -0.7 : 0.3);
+            chaine(g, t.points);
+          }
+          if (v.tranchees)
+            for (const t of v.tranchees) {
+              g.lineWidth = t.large + (pas ? -0.7 : 0.3);
+              for (let i = 1; i < t.points.length; i++)
+                if (t.quand[i] >= 0 && t.quand[i] <= E.t && t.quand[i - 1] >= 0 && t.quand[i - 1] <= E.t)
+                  chaine(
+                    g,
+                    [t.points[i - 1], t.points[i]].map((p) => p.map((q) => q / 10)),
+                  );
+            }
+        }
+        if (v.tranchees) {
+          g.strokeStyle = 'rgba(74,60,36,.8)';
+          g.lineWidth = 0.4;
+          g.setLineDash([1.2, 1.2]);
+          for (const t of v.tranchees)
+            if (t.t <= E.t && t.quand.some((q) => q < 0 || q > E.t))
+              chaine(
+                g,
+                t.points.map((p) => p.map((q) => q / 10)),
+              );
+          g.setLineDash([]);
+        }
+        const coupe = new Map((v.fils || []).map(([t, i]) => [i, t]));
+        g.lineWidth = 0.35;
+        g.strokeStyle = '#3a3226';
+        C.fils.forEach(([x, y, a], i) => {
+          if (coupe.get(i) <= E.t) return;
+          const c = Math.cos(a),
+            s = Math.sin(a);
+          g.beginPath();
+          for (let u = -2.4; u < 2.4; u += 1.2) {
+            g.moveTo(x + c * u - s * 0.6, y + s * u + c * 0.6);
+            g.lineTo(x + c * (u + 1.2) + s * 0.6, y + s * (u + 1.2) - c * 0.6);
+            g.moveTo(x + c * u + s * 0.6, y + s * u - c * 0.6);
+            g.lineTo(x + c * (u + 1.2) - s * 0.6, y + s * (u + 1.2) + c * 0.6);
+          }
+          g.stroke();
+        });
+      }
+      const cumuls = new Map();
+      /** Tous les trajets, dessinés une fois puis complétés : on ne recommence que si on remonte le temps. */
+      function cumul(v) {
+        let c = cumuls.get(v);
+        if (!c) cumuls.set(v, (c = { t: toile(C.l * F, C.h * F), k: 0 }));
+        const g = c.t.getContext('2d'),
+          fin = Math.min(v.images - 1, Math.floor(E.t));
+        if (fin < c.k) {
+          g.clearRect(0, 0, c.t.width, c.t.height);
+          c.k = 0;
+        }
+        if (fin === c.k) return c.t;
+        g.setTransform(F / 100, 0, 0, F / 100, 0, 0);
+        g.lineWidth = D.mode === 'trajet' ? 34 : 26;
+        g.lineCap = 'round';
+        for (const q of [0, 1]) {
+          g.strokeStyle = COUL[q];
+          g.globalAlpha = D.mode === 'trajet' ? 0.55 : 0.13;
+          g.beginPath();
+          for (let k = c.k; k < fin; k++)
+            for (let i = q * v.parCamp; i < (q + 1) * v.parCamp; i++) {
+              const a = (k * v.n + i) * 2,
+                b = a + v.n * 2;
+              if (
+                k + 1 > v.mort[i] ||
+                (v.X[a] === v.X[b] && v.X[a + 1] === v.X[b + 1]) ||
+                (v.S[k * v.n + i] & 15) === 6
+              )
+                continue;
+              g.moveTo(v.X[a], v.X[a + 1]);
+              g.lineTo(v.X[b], v.X[b + 1]);
+            }
+          g.stroke();
+        }
+        g.globalAlpha = 1;
+        c.k = fin;
+        return c.t;
+      }
+      const chaleurs = new Map();
+      /** Une couleur par camp, du transparent au plein ; la racine fait ressortir les zones peu fréquentées. */
+      function chaleur(v, quoi, c) {
+        const cle = quoi + c + E.v;
+        if (chaleurs.has(cle)) return chaleurs.get(cle);
+        const s = v[quoi][c],
+          m = Math.max(...D.versions.flatMap((w) => [...w[quoi][0], ...w[quoi][1]])) || 1,
+          t = toile(v.cl, v.ch),
+          g = t.getContext('2d'),
+          im = g.createImageData(v.cl, v.ch);
+        s.forEach((n, i) => {
+          if (n) im.data.set([...RGB[c], 235 * Math.min(1, (n / m) ** (quoi === 'morts' ? 0.6 : 0.5))], i * 4);
+        });
+        g.putImageData(im, 0, 0);
+        chaleurs.set(cle, t);
+        return t;
+      }
+      const signe = (g, x, y, r, c) => {
+        g.beginPath();
+        g.moveTo(x, y - r);
+        g.lineTo(x + r, y + r * 0.75);
+        g.lineTo(x - r, y + r * 0.75);
+        g.closePath();
+        g.fillStyle = '#ffd36b';
+        g.fill();
+        g.strokeStyle = c;
+        g.lineWidth = r * 0.22;
+        g.stroke();
+        g.fillStyle = c;
+        g.fillRect(x - r * 0.1, y - r * 0.4, r * 0.2, r * 0.6);
+        g.fillRect(x - r * 0.1, y + r * 0.34, r * 0.2, r * 0.2);
+      };
 
-function dessiner() {
-  const c = $('carte'), r = devicePixelRatio || 1, l = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(l * r) || c.height !== Math.round(h * r)) { c.width = Math.round(l * r); c.height = Math.round(h * r); } if (!E.vue) cadrer();
-  const g = c.getContext('2d'), v = V(), T = E.t, z = 1 / E.vue.k; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); M(g, r); g.drawImage(fond, 0, 0, C.l, C.h); if (actif.tranchees) tranchees(g, v);
-  g.strokeStyle = '#6d2f1c'; g.lineWidth = 0.9; g.lineCap = 'butt'; for (const [a, b, d, e] of C.murs) chaine(g, [[a, b], [d, e]]);
-  C.postes.forEach(([x, y], q) => { g.fillStyle = COUL[q]; g.fillRect(x - 3, y - 2, 6, 4); g.fillStyle = '#e9e0cb'; g.fillRect(x - 0.4, y - 1.2, 0.8, 2.4); g.fillRect(x - 1.2, y - 0.4, 2.4, 0.8); });
-  if (BILAN) { g.imageSmoothingEnabled = true; for (const q of [0, 1]) if (actif['camp' + q]) for (const k of ['passages', 'morts']) if (actif[k]) g.drawImage(chaleur(v, k, q), 0, 0, v.cl * 4, v.ch * 4); }
-  else {
-    if (actif.tout) g.drawImage(cumul(v), 0, 0, C.l, C.h);
-    if (actif.trajets) for (const q of [0, 1]) { g.strokeStyle = COUL[q]; g.lineCap = 'round'; g.lineWidth = 1.3 * z; for (let k = 0; k < 40; k += 4) { g.globalAlpha = 0.75 * (1 - k / 40); g.beginPath(); for (let i = q * v.parCamp; i < (q + 1) * v.parCamp; i++) { if (!present(v, i, T)) continue; const [x, y] = pos(v, i, T - k), [a, b] = pos(v, i, T - k - 2), [d, e] = pos(v, i, T - k - 4); if (x === d && y === e) continue; g.moveTo(x, y); g.lineTo(a, b); g.lineTo(d, e); } g.stroke(); } g.globalAlpha = 1; }
-    if (actif.morts) { g.lineWidth = 1.2 * z; const s = Math.max(0.35, 2.6 * z); for (const q of [0, 1]) { g.strokeStyle = COUL[q]; g.globalAlpha = 0.6; g.beginPath(); for (const m of v.morts) if (m[0] / 10 <= T && camp(v, m[1]) === q) { const x = m[2] / 10, y = m[3] / 10; g.moveTo(x - s, y - s); g.lineTo(x + s, y + s); g.moveTo(x + s, y - s); g.lineTo(x - s, y + s); } g.stroke(); } g.globalAlpha = 1; }
-    if (actif.ordres) for (const o of v.ordres) if (o[0] / 10 <= T && T - o[0] / 10 < 25 && !o[7]) { const x = o[4] / 10, y = o[5] / 10, u = o[8].filter((i) => present(v, i, T)); if (!u.length) continue; let a = 0, b = 0; for (const i of u) { const p = pos(v, i, T); a += p[0] / u.length; b += p[1] / u.length; } g.strokeStyle = COUL[o[1]]; g.globalAlpha = 0.85; g.lineWidth = 1.6 * z; g.setLineDash([5 * z, 4 * z]); chaine(g, [[a, b], [x, y]]); g.setLineDash([]); g.beginPath(); g.arc(x, y, 6 * z, 0, 7); g.stroke(); g.globalAlpha = 1; }
-    const montre = (i) => { const c2 = (v.parSoldat.get(i) || []).filter((q) => q[0] / 10 <= T + 1).at(-1); if (!c2 || !present(v, i, T)) return; const p = [pos(v, i, Math.max(0, c2[0] / 10))]; for (let k = 2; k < c2.length; k += 2) p.push([c2[k] / 10, c2[k + 1] / 10]); chaine(g, p); for (const [x, y] of p.slice(1)) { g.beginPath(); g.arc(x, y, 1.5 * z, 0, 7); g.fill(); } };
-    if (actif.prevus) { g.strokeStyle = g.fillStyle = '#211a10'; g.lineWidth = 0.9 * z; g.globalAlpha = 0.7; for (let i = 0; i < v.n; i++) if (E.soldat === null || i === E.soldat) montre(i); g.globalAlpha = 1; }
-    if (actif.soldats) { const s = Math.max(0.4, 3 * z); for (let i = 0; i < v.n; i++) { if (!present(v, i, T)) continue; const [x, y] = pos(v, i, T), e = etat(v, i, T) & 15; g.beginPath(); if (e === 5) { g.moveTo(x, y - s * 1.2); g.lineTo(x + s * 1.2, y + s); g.lineTo(x - s * 1.2, y + s); g.closePath(); } else g.arc(x, y, s, 0, 7); g.fillStyle = COUL[camp(v, i)]; g.fill(); g.strokeStyle = '#e9e0cb'; g.lineWidth = s * 0.35; g.stroke(); } }
-    if (E.soldat !== null) { const i = E.soldat, fin = Math.min(T, v.mort[i]); g.strokeStyle = '#211a10'; g.lineWidth = 2 * z; g.beginPath(); for (let k = 0; k <= fin; k++) { const [x, y] = pos(v, i, k); g[k ? 'lineTo' : 'moveTo'](x, y); } g.stroke(); const [x, y] = pos(v, i, fin); g.beginPath(); g.arc(x, y, Math.max(0.8, 9 * z), 0, 7); g.stroke(); }
-    if (D.trajet) for (const [k, p] of Object.entries(D.trajet)) { g.strokeStyle = '#211a10'; g.lineWidth = 1.6 * z; g.beginPath(); g.arc(p[0], p[1], 9 * z, 0, 7); g.stroke(); etiquette(g, k === 'de' ? 'Départ' : 'But', p[0] + 13 * z, p[1], z, 14, 'left'); }
-    if (actif.anomalies) for (const a of v.anomalies) if (a[3] && T >= a[0] && T - a[0] < 30) signe(g, a[3] / 10, a[4] / 10 - 10 * z, 9 * z, '#5c3600');
-  }
-  for (const [n, x, y, rr] of C.positions) etiquette(g, n, x, y - rr - 4 * z, z); etiquette(g, 'Poste bleu', C.postes[0][0], C.postes[0][1] + 13 * z + 2, z); etiquette(g, 'Poste rouge', C.postes[1][0], C.postes[1][1] - 9 * z - 2, z);
-  const m = [100, 50, 20, 10].find((q) => q / z < 170) || 5; g.setTransform(r, 0, 0, r, 0, 0); g.fillStyle = '#211a10'; g.fillRect(l - 20 - m / z, h - 22, m / z, 2); g.font = "600 13px 'Libre Franklin'"; g.textAlign = 'right'; g.fillText(`${m} m`, l - 20, h - 28);
-}
-function etiquette(g, t, x, y, z, taille = 15, align = 'center') { g.font = `600 ${taille * z}px 'Libre Franklin'`; g.textAlign = align; g.textBaseline = 'middle'; g.lineWidth = 3.5 * z; g.lineJoin = 'round'; g.strokeStyle = 'rgba(233,224,203,.9)'; g.strokeText(t, x, y); g.fillStyle = '#211a10'; g.fillText(t, x, y); g.textBaseline = 'alphabetic'; }
+      function dessiner() {
+        const c = $('carte'),
+          r = devicePixelRatio || 1,
+          l = c.clientWidth,
+          h = c.clientHeight;
+        if (c.width !== Math.round(l * r) || c.height !== Math.round(h * r)) {
+          c.width = Math.round(l * r);
+          c.height = Math.round(h * r);
+        }
+        if (!E.vue) cadrer();
+        const g = c.getContext('2d'),
+          v = V(),
+          T = E.t,
+          z = 1 / E.vue.k;
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.clearRect(0, 0, c.width, c.height);
+        M(g, r);
+        g.drawImage(fond, 0, 0, C.l, C.h);
+        if (actif.tranchees) tranchees(g, v);
+        g.strokeStyle = '#6d2f1c';
+        g.lineWidth = 0.9;
+        g.lineCap = 'butt';
+        for (const [a, b, d, e] of C.murs)
+          chaine(g, [
+            [a, b],
+            [d, e],
+          ]);
+        C.postes.forEach(([x, y], q) => {
+          g.fillStyle = COUL[q];
+          g.fillRect(x - 3, y - 2, 6, 4);
+          g.fillStyle = '#e9e0cb';
+          g.fillRect(x - 0.4, y - 1.2, 0.8, 2.4);
+          g.fillRect(x - 1.2, y - 0.4, 2.4, 0.8);
+        });
+        if (BILAN) {
+          g.imageSmoothingEnabled = true;
+          for (const q of [0, 1])
+            if (actif['camp' + q])
+              for (const k of ['passages', 'morts'])
+                if (actif[k]) g.drawImage(chaleur(v, k, q), 0, 0, v.cl * 4, v.ch * 4);
+        } else {
+          if (actif.tout) g.drawImage(cumul(v), 0, 0, C.l, C.h);
+          if (actif.trajets)
+            for (const q of [0, 1]) {
+              g.strokeStyle = COUL[q];
+              g.lineCap = 'round';
+              g.lineWidth = 1.3 * z;
+              for (let k = 0; k < 40; k += 4) {
+                g.globalAlpha = 0.75 * (1 - k / 40);
+                g.beginPath();
+                for (let i = q * v.parCamp; i < (q + 1) * v.parCamp; i++) {
+                  if (!present(v, i, T)) continue;
+                  const [x, y] = pos(v, i, T - k),
+                    [a, b] = pos(v, i, T - k - 2),
+                    [d, e] = pos(v, i, T - k - 4);
+                  if (x === d && y === e) continue;
+                  g.moveTo(x, y);
+                  g.lineTo(a, b);
+                  g.lineTo(d, e);
+                }
+                g.stroke();
+              }
+              g.globalAlpha = 1;
+            }
+          if (actif.morts) {
+            g.lineWidth = 1.2 * z;
+            const s = Math.max(0.35, 2.6 * z);
+            for (const q of [0, 1]) {
+              g.strokeStyle = COUL[q];
+              g.globalAlpha = 0.6;
+              g.beginPath();
+              for (const m of v.morts)
+                if (m[0] / 10 <= T && camp(v, m[1]) === q) {
+                  const x = m[2] / 10,
+                    y = m[3] / 10;
+                  g.moveTo(x - s, y - s);
+                  g.lineTo(x + s, y + s);
+                  g.moveTo(x + s, y - s);
+                  g.lineTo(x - s, y + s);
+                }
+              g.stroke();
+            }
+            g.globalAlpha = 1;
+          }
+          if (actif.ordres)
+            for (const o of v.ordres)
+              if (o[0] / 10 <= T && T - o[0] / 10 < 25 && !o[7]) {
+                const x = o[4] / 10,
+                  y = o[5] / 10,
+                  u = o[8].filter((i) => present(v, i, T));
+                if (!u.length) continue;
+                let a = 0,
+                  b = 0;
+                for (const i of u) {
+                  const p = pos(v, i, T);
+                  a += p[0] / u.length;
+                  b += p[1] / u.length;
+                }
+                g.strokeStyle = COUL[o[1]];
+                g.globalAlpha = 0.85;
+                g.lineWidth = 1.6 * z;
+                g.setLineDash([5 * z, 4 * z]);
+                chaine(g, [
+                  [a, b],
+                  [x, y],
+                ]);
+                g.setLineDash([]);
+                g.beginPath();
+                g.arc(x, y, 6 * z, 0, 7);
+                g.stroke();
+                g.globalAlpha = 1;
+              }
+          const montre = (i) => {
+            const c2 = (v.parSoldat.get(i) || []).filter((q) => q[0] / 10 <= T + 1).at(-1);
+            if (!c2 || !present(v, i, T)) return;
+            const p = [pos(v, i, Math.max(0, c2[0] / 10))];
+            for (let k = 2; k < c2.length; k += 2) p.push([c2[k] / 10, c2[k + 1] / 10]);
+            chaine(g, p);
+            for (const [x, y] of p.slice(1)) {
+              g.beginPath();
+              g.arc(x, y, 1.5 * z, 0, 7);
+              g.fill();
+            }
+          };
+          if (actif.prevus) {
+            g.strokeStyle = g.fillStyle = '#211a10';
+            g.lineWidth = 0.9 * z;
+            g.globalAlpha = 0.7;
+            for (let i = 0; i < v.n; i++) if (E.soldat === null || i === E.soldat) montre(i);
+            g.globalAlpha = 1;
+          }
+          if (actif.soldats) {
+            const s = Math.max(0.4, 3 * z);
+            for (let i = 0; i < v.n; i++) {
+              if (!present(v, i, T)) continue;
+              const [x, y] = pos(v, i, T),
+                e = etat(v, i, T) & 15;
+              g.beginPath();
+              if (e === 5) {
+                g.moveTo(x, y - s * 1.2);
+                g.lineTo(x + s * 1.2, y + s);
+                g.lineTo(x - s * 1.2, y + s);
+                g.closePath();
+              } else g.arc(x, y, s, 0, 7);
+              g.fillStyle = COUL[camp(v, i)];
+              g.fill();
+              g.strokeStyle = '#e9e0cb';
+              g.lineWidth = s * 0.35;
+              g.stroke();
+            }
+          }
+          if (E.soldat !== null) {
+            const i = E.soldat,
+              fin = Math.min(T, v.mort[i]);
+            g.strokeStyle = '#211a10';
+            g.lineWidth = 2 * z;
+            g.beginPath();
+            for (let k = 0; k <= fin; k++) {
+              const [x, y] = pos(v, i, k);
+              g[k ? 'lineTo' : 'moveTo'](x, y);
+            }
+            g.stroke();
+            const [x, y] = pos(v, i, fin);
+            g.beginPath();
+            g.arc(x, y, Math.max(0.8, 9 * z), 0, 7);
+            g.stroke();
+          }
+          if (D.trajet)
+            for (const [k, p] of Object.entries(D.trajet)) {
+              g.strokeStyle = '#211a10';
+              g.lineWidth = 1.6 * z;
+              g.beginPath();
+              g.arc(p[0], p[1], 9 * z, 0, 7);
+              g.stroke();
+              etiquette(g, k === 'de' ? 'Départ' : 'But', p[0] + 13 * z, p[1], z, 14, 'left');
+            }
+          if (actif.anomalies)
+            for (const a of v.anomalies)
+              if (a[3] && T >= a[0] && T - a[0] < 30) signe(g, a[3] / 10, a[4] / 10 - 10 * z, 9 * z, '#5c3600');
+        }
+        for (const [n, x, y, rr] of C.positions) etiquette(g, n, x, y - rr - 4 * z, z);
+        etiquette(g, 'Poste bleu', C.postes[0][0], C.postes[0][1] + 13 * z + 2, z);
+        etiquette(g, 'Poste rouge', C.postes[1][0], C.postes[1][1] - 9 * z - 2, z);
+        const m = [100, 50, 20, 10].find((q) => q / z < 170) || 5;
+        g.setTransform(r, 0, 0, r, 0, 0);
+        g.fillStyle = '#211a10';
+        g.fillRect(l - 20 - m / z, h - 22, m / z, 2);
+        g.font = "600 13px 'Libre Franklin'";
+        g.textAlign = 'right';
+        g.fillText(`${m} m`, l - 20, h - 28);
+      }
+      function etiquette(g, t, x, y, z, taille = 15, align = 'center') {
+        g.font = `600 ${taille * z}px 'Libre Franklin'`;
+        g.textAlign = align;
+        g.textBaseline = 'middle';
+        g.lineWidth = 3.5 * z;
+        g.lineJoin = 'round';
+        g.strokeStyle = 'rgba(233,224,203,.9)';
+        g.strokeText(t, x, y);
+        g.fillStyle = '#211a10';
+        g.fillText(t, x, y);
+        g.textBaseline = 'alphabetic';
+      }
 
-/** Toute la carte, ou le voisinage du trajet étudié. */
-function cadrer(x0 = 0, y0 = 0, x1 = C.l, y1 = C.h) { const l = $('carte').clientWidth, h = $('carte').clientHeight; if (D.trajet && !arguments.length) { const p = Object.values(D.trajet), m = 30; x0 = Math.min(...p.map((q) => q[0])) - m; x1 = Math.max(...p.map((q) => q[0])) + m; y0 = Math.min(...p.map((q) => q[1])) - m; y1 = Math.max(...p.map((q) => q[1])) + m; } const k = Math.min(l / (x1 - x0), h / (y1 - y0)) * 0.98; E.vue = { k, x: l / 2 - (x0 + x1) / 2 * k, y: h / 2 - (y0 + y1) / 2 * k }; }
+      /** Toute la carte, ou le voisinage du trajet étudié. */
+      function cadrer(x0 = 0, y0 = 0, x1 = C.l, y1 = C.h) {
+        const l = $('carte').clientWidth,
+          h = $('carte').clientHeight;
+        if (D.trajet && !arguments.length) {
+          const p = Object.values(D.trajet),
+            m = 30;
+          x0 = Math.min(...p.map((q) => q[0])) - m;
+          x1 = Math.max(...p.map((q) => q[0])) + m;
+          y0 = Math.min(...p.map((q) => q[1])) - m;
+          y1 = Math.max(...p.map((q) => q[1])) + m;
+        }
+        const k = Math.min(l / (x1 - x0), h / (y1 - y0)) * 0.98;
+        E.vue = { k, x: l / 2 - ((x0 + x1) / 2) * k, y: h / 2 - ((y0 + y1) / 2) * k };
+      }
 
-// --- la courbe des soldats debout, qui sert aussi d'échelle de temps ---------------------------------------
-function courbe() {
-  if (BILAN) return; const c = $('courbe'), r = devicePixelRatio || 1, l = c.clientWidth, h = c.clientHeight; c.width = l * r; c.height = h * r; const g = c.getContext('2d'), v = V(), N = v.parCamp, X = (t) => t / (DUREE || 1) * (l - 96), Y = (n) => 8 + (1 - n / N) * (h - 20); g.scale(r, r); g.strokeStyle = '#b9ab8b'; g.lineWidth = 1; for (const n of [0, N / 2, N]) { g.beginPath(); g.moveTo(0, Y(n)); g.lineTo(l - 96, Y(n)); g.stroke(); }
-  const fin = []; for (const q of [0, 1]) { if (q && !v.bilanRouges) continue; const vivants = Array.from({ length: v.n }, (_, i) => i).filter((i) => camp(v, i) === q && (v.S[i] & 15) !== 6).length; let n = vivants; g.strokeStyle = COUL[q]; g.lineWidth = 2; g.beginPath(); g.moveTo(0, Y(n)); for (const m of v.morts) if (camp(v, m[1]) === q) { const x = X(m[0] / 10); g.lineTo(x, Y(n)); g.lineTo(x, Y(--n)); } g.lineTo(X(v.images - 1), Y(n)); g.stroke(); fin.push([q, vivants - v.morts.filter((m) => camp(v, m[1]) === q && m[0] / 10 <= E.t).length, Y(n)]); }
-  if (fin[1] && Math.abs(fin[0][2] - fin[1][2]) < 17) { const [a, b] = fin[0][2] < fin[1][2] ? fin : [fin[1], fin[0]], m = (a[2] + b[2]) / 2; a[2] = m - 8.5; b[2] = m + 8.5; } g.font = "600 13px 'Libre Franklin'"; g.textBaseline = 'middle'; for (const [q, n, y] of fin) { const yy = Math.max(9, Math.min(h - 9, y)); g.fillStyle = COUL[q]; g.fillRect(l - 88, yy - 1, 12, 3); g.fillStyle = '#211a10'; g.fillText(`${n} ${CAMP[q]}s`, l - 72, yy); }
-  for (const a of v.anomalies) { g.fillStyle = '#7a4a00'; g.fillRect(X(a[0]) - 1, h - 6, 2, 6); } g.strokeStyle = '#211a10'; g.lineWidth = 1; g.beginPath(); g.moveTo(X(E.t), 0); g.lineTo(X(E.t), h); g.stroke();
-}
+      // --- la courbe des soldats debout, qui sert aussi d'échelle de temps ---------------------------------------
+      function courbe() {
+        if (BILAN) return;
+        const c = $('courbe'),
+          r = devicePixelRatio || 1,
+          l = c.clientWidth,
+          h = c.clientHeight;
+        c.width = l * r;
+        c.height = h * r;
+        const g = c.getContext('2d'),
+          v = V(),
+          N = v.parCamp,
+          X = (t) => (t / (DUREE || 1)) * (l - 96),
+          Y = (n) => 8 + (1 - n / N) * (h - 20);
+        g.scale(r, r);
+        g.strokeStyle = '#b9ab8b';
+        g.lineWidth = 1;
+        for (const n of [0, N / 2, N]) {
+          g.beginPath();
+          g.moveTo(0, Y(n));
+          g.lineTo(l - 96, Y(n));
+          g.stroke();
+        }
+        const fin = [];
+        for (const q of [0, 1]) {
+          if (q && !v.bilanRouges) continue;
+          const vivants = Array.from({ length: v.n }, (_, i) => i).filter(
+            (i) => camp(v, i) === q && (v.S[i] & 15) !== 6,
+          ).length;
+          let n = vivants;
+          g.strokeStyle = COUL[q];
+          g.lineWidth = 2;
+          g.beginPath();
+          g.moveTo(0, Y(n));
+          for (const m of v.morts)
+            if (camp(v, m[1]) === q) {
+              const x = X(m[0] / 10);
+              g.lineTo(x, Y(n));
+              g.lineTo(x, Y(--n));
+            }
+          g.lineTo(X(v.images - 1), Y(n));
+          g.stroke();
+          fin.push([q, vivants - v.morts.filter((m) => camp(v, m[1]) === q && m[0] / 10 <= E.t).length, Y(n)]);
+        }
+        if (fin[1] && Math.abs(fin[0][2] - fin[1][2]) < 17) {
+          const [a, b] = fin[0][2] < fin[1][2] ? fin : [fin[1], fin[0]],
+            m = (a[2] + b[2]) / 2;
+          a[2] = m - 8.5;
+          b[2] = m + 8.5;
+        }
+        g.font = "600 13px 'Libre Franklin'";
+        g.textBaseline = 'middle';
+        for (const [q, n, y] of fin) {
+          const yy = Math.max(9, Math.min(h - 9, y));
+          g.fillStyle = COUL[q];
+          g.fillRect(l - 88, yy - 1, 12, 3);
+          g.fillStyle = '#211a10';
+          g.fillText(`${n} ${CAMP[q]}s`, l - 72, yy);
+        }
+        for (const a of v.anomalies) {
+          g.fillStyle = '#7a4a00';
+          g.fillRect(X(a[0]) - 1, h - 6, 2, 6);
+        }
+        g.strokeStyle = '#211a10';
+        g.lineWidth = 1;
+        g.beginPath();
+        g.moveTo(X(E.t), 0);
+        g.lineTo(X(E.t), h);
+        g.stroke();
+      }
 
-// --- le panneau ----------------------------------------------------------------------------------------------
-function tableau(lignes, tete) { const t = el('table'), h = t.createTHead().insertRow(); tete.forEach((x, i) => { const c = el('th'); if (i && x in { bleu: 1, rouge: 1 }) { c.append(el('span', '', 'cle c' + CAMP.indexOf(x)), x[0].toUpperCase() + x.slice(1)); } else c.textContent = x; h.append(c); }); const b = t.createTBody(); for (const l of lignes) { const r = b.insertRow(); l.forEach((x) => { r.insertCell().textContent = x; }); } return t; }
-const moyenne = (l, f) => l.reduce((s, q) => s + f(q), 0) / l.length;
-function panneau() {
-  $('titre').textContent = D.titre; document.title = `${D.titre}, carte de La Percée`; const v = V(), z = $('chiffres'); z.innerHTML = ''; [...$('versions').children].forEach((b, k) => b.setAttribute('aria-pressed', String(k === E.v)));
-  if (BILAN) {
-    const p = v.parties, n = p.length, c = (q, f) => moyenne(p, (o) => f(o.camps[q])).toFixed(0), g = (q) => p.filter((o) => o.gagnant === q).length, L = [['Victoires', g(0), g(1)], ['Pertes, en moyenne', c(0, (o) => o.pertes), c(1, (o) => o.pertes)], ['dont en tranchée', c(0, (o) => o.mortsAbri), c(1, (o) => o.mortsAbri)], ['dont dans leur moitié', c(0, (o) => o.mortsChezLui), c(1, (o) => o.mortsChezLui)], ['Mètres par soldat', c(0, (o) => o.metres), c(1, (o) => o.metres)], ['Trajet en tranchée', c(0, (o) => o.abri) + ' %', c(1, (o) => o.abri) + ' %'], ['Mètres creusés', c(0, (o) => o.creuse), c(1, (o) => o.creuse)], ['Ordres', c(0, (o) => o.ordres), c(1, (o) => o.ordres)]];
-    z.append(tableau(L, ['', 'bleu', 'rouge']), el('p', `Durée moyenne : ${mm(moyenne(p, (o) => o.temps))}. Anomalies : ${p.reduce((s, o) => s + o.anomalies, 0)}.`)); $('titreJournal').textContent = 'Les parties'; $('journal').innerHTML = ''; for (const o of p) { const li = el('li'), b = el('button'); b.type = 'button'; b.title = 'Copier la commande qui ouvre cette partie'; b.append(el('time', `n° ${o.graine}`), el('span', `${o.gagnant ? 'Rouge' : 'Bleu'}, ${{ poste: 'poste pris', aneanti: 'anéanti', temps: 'au temps' }[o.raison]} à ${mm(o.temps)}, pertes ${o.camps[0].pertes} / ${o.camps[1].pertes}${o.anomalies ? `, ${o.anomalies} anomalies` : ''}`)); b.onclick = () => navigator.clipboard?.writeText(`node outils/carte/carte.mjs partie graine=${o.graine} ia=${D.titre.split('IA ')[1]} ouvrir=oui`); li.append(b); $('journal').append(li); } return;
-  }
-  const [a, b] = v.bilan.camps; if (D.mode === 'trajet') z.append(tableau([['Durée', `${Math.round(v.arrivee)} s`], ['Mètres par soldat', a.metres], ['À vol d’oiseau', Math.round(v.vol)], ['En tranchée', a.abri + ' %'], ['Pertes', a.pertes]], ['', ''])); else z.append(tableau([['Pertes', a.pertes, b.pertes], ['dont en tranchée', a.mortsAbri, b.mortsAbri], ['Mètres par soldat', a.metres, b.metres], ['Trajet en tranchée', a.abri + ' %', b.abri + ' %'], ['Mètres creusés', a.creuse, b.creuse], ['Ordres', a.ordres, b.ordres]], ['', 'bleu', 'rouge']), el('p', `Le camp ${CAMP[v.bilan.gagnant]} gagne à ${mm(v.bilan.temps)} : ${{ poste: 'poste pris', aneanti: 'adversaire anéanti', temps: 'temps écoulé' }[v.bilan.raison]}.`));
-  const J = [...v.ordres.map((o) => [o[0] / 10, `${o[1] ? 'Rouge' : 'Bleu'} : ${o[6] ? 'puis ' : ''}${VERBES[o[2]] || o[2]}, ${o[3]} soldat${o[3] > 1 ? 's' : ''}${o[7] ? ` (refusé : ${o[7]})` : ''}`, o[4] / 10, o[5] / 10, 0]), ...v.anomalies.map((o) => [o[0], `⚠ ${o[1] === 'silence' ? '' : o[1] === 'refus' ? `camp ${CAMP[o[2]]}, ` : `soldat ${o[2]}, `}${o[5]}`, o[3] / 10, o[4] / 10, 1, ['mur', 'coincé'].includes(o[1]) ? o[2] : null])].sort((p, q) => p[0] - q[0]);
-  $('journal').innerHTML = ''; for (const [t, s, x, y, alerte, i] of J) { const li = el('li'), k = el('button', undefined, alerte ? 'alerte' : ''); k.type = 'button'; k.append(el('time', mm(t)), el('span', s)); k.onclick = () => { if (i !== undefined && i !== null) E.soldat = i; if (x || y) cadrer(x - 45, y - 32, x + 45, y + 32); aller(t + 1); }; li.append(k); $('journal').append(li); }
-}
-function fiche() { const f = $('fiche'), v = V(), i = E.soldat; f.hidden = i === null || BILAN; if (f.hidden) return; f.innerHTML = ''; const mort = v.morts.find((m) => m[1] === i), o = v.ordres.filter((q) => q[0] / 10 <= E.t && q[8].includes(i)).at(-1), k = el('button', 'Ne plus suivre'); f.append(el('h2', `Soldat ${i}, camp ${CAMP[camp(v, i)]}`), el('p', E.t >= v.mort[i] ? `Mort à ${mm(mort[0] / 10)} : ${mort[4]}${mort[7] ? ', en tranchée' : ', à découvert'}` : `${ETATS[etat(v, i, E.t) & 15]}${etat(v, i, E.t) & 16 ? ', en chemin' : ''}`.replace(/^./, (c) => c.toUpperCase())), el('p', o ? `Dernier ordre : ${VERBES[o[2]]}, à ${mm(o[0] / 10)}` : 'Aucun ordre reçu', 'rien')); k.type = 'button'; k.onclick = () => { E.soldat = null; tout(); }; f.append(k); }
+      // --- le panneau ----------------------------------------------------------------------------------------------
+      function tableau(lignes, tete) {
+        const t = el('table'),
+          h = t.createTHead().insertRow();
+        tete.forEach((x, i) => {
+          const c = el('th');
+          if (i && x in { bleu: 1, rouge: 1 }) {
+            c.append(el('span', '', 'cle c' + CAMP.indexOf(x)), x[0].toUpperCase() + x.slice(1));
+          } else c.textContent = x;
+          h.append(c);
+        });
+        const b = t.createTBody();
+        for (const l of lignes) {
+          const r = b.insertRow();
+          l.forEach((x) => {
+            r.insertCell().textContent = x;
+          });
+        }
+        return t;
+      }
+      const moyenne = (l, f) => l.reduce((s, q) => s + f(q), 0) / l.length;
+      function panneau() {
+        $('titre').textContent = D.titre;
+        document.title = `${D.titre}, carte de La Percée`;
+        const v = V(),
+          z = $('chiffres');
+        z.innerHTML = '';
+        [...$('versions').children].forEach((b, k) => b.setAttribute('aria-pressed', String(k === E.v)));
+        if (BILAN) {
+          const p = v.parties,
+            n = p.length,
+            c = (q, f) => moyenne(p, (o) => f(o.camps[q])).toFixed(0),
+            g = (q) => p.filter((o) => o.gagnant === q).length,
+            L = [
+              ['Victoires', g(0), g(1)],
+              ['Pertes, en moyenne', c(0, (o) => o.pertes), c(1, (o) => o.pertes)],
+              ['dont en tranchée', c(0, (o) => o.mortsAbri), c(1, (o) => o.mortsAbri)],
+              ['dont dans leur moitié', c(0, (o) => o.mortsChezLui), c(1, (o) => o.mortsChezLui)],
+              ['Mètres par soldat', c(0, (o) => o.metres), c(1, (o) => o.metres)],
+              ['Trajet en tranchée', c(0, (o) => o.abri) + ' %', c(1, (o) => o.abri) + ' %'],
+              ['Mètres creusés', c(0, (o) => o.creuse), c(1, (o) => o.creuse)],
+              ['Ordres', c(0, (o) => o.ordres), c(1, (o) => o.ordres)],
+            ];
+          z.append(
+            tableau(L, ['', 'bleu', 'rouge']),
+            el(
+              'p',
+              `Durée moyenne : ${mm(moyenne(p, (o) => o.temps))}. Anomalies : ${p.reduce((s, o) => s + o.anomalies, 0)}.`,
+            ),
+          );
+          $('titreJournal').textContent = 'Les parties';
+          $('journal').innerHTML = '';
+          for (const o of p) {
+            const li = el('li'),
+              b = el('button');
+            b.type = 'button';
+            b.title = 'Copier la commande qui ouvre cette partie';
+            b.append(
+              el('time', `n° ${o.graine}`),
+              el(
+                'span',
+                `${o.gagnant ? 'Rouge' : 'Bleu'}, ${{ poste: 'poste pris', aneanti: 'anéanti', temps: 'au temps' }[o.raison]} à ${mm(o.temps)}, pertes ${o.camps[0].pertes} / ${o.camps[1].pertes}${o.anomalies ? `, ${o.anomalies} anomalies` : ''}`,
+              ),
+            );
+            b.onclick = () =>
+              navigator.clipboard?.writeText(
+                `node outils/carte/carte.mjs partie graine=${o.graine} ia=${D.titre.split('IA ')[1]} ouvrir=oui`,
+              );
+            li.append(b);
+            $('journal').append(li);
+          }
+          return;
+        }
+        const [a, b] = v.bilan.camps;
+        if (D.mode === 'trajet')
+          z.append(
+            tableau(
+              [
+                ['Durée', `${Math.round(v.arrivee)} s`],
+                ['Mètres par soldat', a.metres],
+                ['À vol d’oiseau', Math.round(v.vol)],
+                ['En tranchée', a.abri + ' %'],
+                ['Pertes', a.pertes],
+              ],
+              ['', ''],
+            ),
+          );
+        else
+          z.append(
+            tableau(
+              [
+                ['Pertes', a.pertes, b.pertes],
+                ['dont en tranchée', a.mortsAbri, b.mortsAbri],
+                ['Mètres par soldat', a.metres, b.metres],
+                ['Trajet en tranchée', a.abri + ' %', b.abri + ' %'],
+                ['Mètres creusés', a.creuse, b.creuse],
+                ['Ordres', a.ordres, b.ordres],
+              ],
+              ['', 'bleu', 'rouge'],
+            ),
+            el(
+              'p',
+              `Le camp ${CAMP[v.bilan.gagnant]} gagne à ${mm(v.bilan.temps)} : ${{ poste: 'poste pris', aneanti: 'adversaire anéanti', temps: 'temps écoulé' }[v.bilan.raison]}.`,
+            ),
+          );
+        const J = [
+          ...v.ordres.map((o) => [
+            o[0] / 10,
+            `${o[1] ? 'Rouge' : 'Bleu'} : ${o[6] ? 'puis ' : ''}${VERBES[o[2]] || o[2]}, ${o[3]} soldat${o[3] > 1 ? 's' : ''}${o[7] ? ` (refusé : ${o[7]})` : ''}`,
+            o[4] / 10,
+            o[5] / 10,
+            0,
+          ]),
+          ...v.anomalies.map((o) => [
+            o[0],
+            `⚠ ${o[1] === 'silence' ? '' : o[1] === 'refus' ? `camp ${CAMP[o[2]]}, ` : `soldat ${o[2]}, `}${o[5]}`,
+            o[3] / 10,
+            o[4] / 10,
+            1,
+            ['mur', 'coincé'].includes(o[1]) ? o[2] : null,
+          ]),
+        ].sort((p, q) => p[0] - q[0]);
+        $('journal').innerHTML = '';
+        for (const [t, s, x, y, alerte, i] of J) {
+          const li = el('li'),
+            k = el('button', undefined, alerte ? 'alerte' : '');
+          k.type = 'button';
+          k.append(el('time', mm(t)), el('span', s));
+          k.onclick = () => {
+            if (i !== undefined && i !== null) E.soldat = i;
+            if (x || y) cadrer(x - 45, y - 32, x + 45, y + 32);
+            aller(t + 1);
+          };
+          li.append(k);
+          $('journal').append(li);
+        }
+      }
+      function fiche() {
+        const f = $('fiche'),
+          v = V(),
+          i = E.soldat;
+        f.hidden = i === null || BILAN;
+        if (f.hidden) return;
+        f.innerHTML = '';
+        const mort = v.morts.find((m) => m[1] === i),
+          o = v.ordres.filter((q) => q[0] / 10 <= E.t && q[8].includes(i)).at(-1),
+          k = el('button', 'Ne plus suivre');
+        f.append(
+          el('h2', `Soldat ${i}, camp ${CAMP[camp(v, i)]}`),
+          el(
+            'p',
+            E.t >= v.mort[i]
+              ? `Mort à ${mm(mort[0] / 10)} : ${mort[4]}${mort[7] ? ', en tranchée' : ', à découvert'}`
+              : `${ETATS[etat(v, i, E.t) & 15]}${etat(v, i, E.t) & 16 ? ', en chemin' : ''}`.replace(/^./, (c) =>
+                  c.toUpperCase(),
+                ),
+          ),
+          el('p', o ? `Dernier ordre : ${VERBES[o[2]]}, à ${mm(o[0] / 10)}` : 'Aucun ordre reçu', 'rien'),
+        );
+        k.type = 'button';
+        k.onclick = () => {
+          E.soldat = null;
+          tout();
+        };
+        f.append(k);
+      }
 
-function tout() { $('heure').textContent = mm(E.t); $('curseur').value = E.t; dessiner(); courbe(); fiche(); }
-function aller(t) { E.t = Math.max(0, Math.min(DUREE, t)); tout(); }
+      function tout() {
+        $('heure').textContent = mm(E.t);
+        $('curseur').value = E.t;
+        dessiner();
+        courbe();
+        fiche();
+      }
+      function aller(t) {
+        E.t = Math.max(0, Math.min(DUREE, t));
+        tout();
+      }
 
-// --- souris, clavier, boutons ----------------------------------------------------------------------------------
-const c = $('carte'), sol = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.x - E.vue.x) / E.vue.k, (e.clientY - r.y - E.vue.y) / E.vue.k]; }, proche = (e) => { if (BILAN) return null; const [x, y] = sol(e), v = V(); let m = null, dm = 14 / E.vue.k; for (let i = 0; i < v.n; i++) { if (!present(v, i, E.t)) continue; const p = pos(v, i, E.t), d = Math.hypot(p[0] - x, p[1] - y); if (d < dm) { dm = d; m = i; } } return m; };
-let tire = null; c.onpointerdown = (e) => { tire = { x: e.clientX, y: e.clientY, vx: E.vue.x, vy: E.vue.y, bouge: false }; c.setPointerCapture(e.pointerId); };
-c.onpointermove = (e) => { if (tire) { if (Math.hypot(e.clientX - tire.x, e.clientY - tire.y) > 4) { tire.bouge = true; c.classList.add('tire'); } if (tire.bouge) { E.vue.x = tire.vx + e.clientX - tire.x; E.vue.y = tire.vy + e.clientY - tire.y; dessiner(); } $('bulle').hidden = true; return; }
-  const b = $('bulle'), [x, y] = sol(e), r = $('vue').getBoundingClientRect(); let t = null; if (BILAN) { const v = V(), i = Math.floor(y / 4) * v.cl + Math.floor(x / 4); if (x > 0 && y > 0 && x < C.l && y < C.h && i < v.passages[0].length) t = [`${Math.round(x)}, ${Math.round(y)} m`, `Morts : ${v.morts[0][i]} bleus, ${v.morts[1][i]} rouges`, `Passages : ${v.passages[0][i]} bleus, ${v.passages[1][i]} rouges`]; } else { const i = proche(e), v = V(); if (i !== null) t = [`Soldat ${i}, ${CAMP[camp(v, i)]}`, ETATS[etat(v, i, E.t) & 15] + (etat(v, i, E.t) & 16 ? ', en chemin' : '')]; }
-  b.hidden = !t; if (t) { b.innerHTML = ''; t.forEach((s, k) => b.append(el(k ? 'div' : 'b', s))); b.style.left = Math.min(r.width - 230, e.clientX - r.x + 14) + 'px'; b.style.top = Math.min(r.height - 80, e.clientY - r.y + 14) + 'px'; } };
-c.onpointerup = (e) => { c.classList.remove('tire'); if (tire && !tire.bouge && !BILAN) { E.soldat = proche(e); tout(); } tire = null; }; c.onpointerleave = () => { $('bulle').hidden = true; };
-c.addEventListener('wheel', (e) => { e.preventDefault(); const r = c.getBoundingClientRect(), x = e.clientX - r.x, y = e.clientY - r.y, f = Math.exp(-e.deltaY * 0.0014), k = Math.max(1, Math.min(60, E.vue.k * f)), q = k / E.vue.k; E.vue = { k, x: x - (x - E.vue.x) * q, y: y - (y - E.vue.y) * q }; dessiner(); }, { passive: false }); c.ondblclick = () => { cadrer(); dessiner(); };
-const auTemps = (e) => { const r = $('courbe').getBoundingClientRect(); aller((e.clientX - r.x) / (r.width - 96) * DUREE); }; $('courbe').onpointerdown = (e) => { $('courbe').setPointerCapture(e.pointerId); auTemps(e); }; $('courbe').onpointermove = (e) => { if (e.buttons) auTemps(e); };
-const lire = (o = !E.joue) => { if (o && E.t >= DUREE) E.t = 0; E.joue = o; $('jouer').textContent = o ? 'Pause' : 'Lire'; avant = performance.now(); if (o) requestAnimationFrame(boucle); }; let avant = 0; function boucle(t) { if (!E.joue) return; aller(E.t + Math.min(0.1, Math.max(0, t - avant) / 1000) * Number($('vitesse').value)); avant = t; if (E.t >= DUREE) lire(false); else requestAnimationFrame(boucle); }
-$('jouer').onclick = () => lire(); $('curseur').max = DUREE; $('curseur').oninput = (e) => aller(Number(e.target.value)); addEventListener('keydown', (e) => { if (BILAN || /INPUT|SELECT|BUTTON/.test(e.target.tagName)) return; if (e.key === ' ') { e.preventDefault(); lire(); } else if (e.key === 'ArrowRight') aller(E.t + 5); else if (e.key === 'ArrowLeft') aller(E.t - 5); else if (e.key === 'Escape') { E.soldat = null; tout(); } });
-for (const [k, nom] of CALQUES) { const l = el('label'), i = el('input'); i.type = 'checkbox'; i.checked = actif[k]; i.dataset.calque = k; i.onchange = () => { actif[k] = i.checked; dessiner(); }; l.append(i, nom); if (k.startsWith('camp')) l.append(el('span', '', 'cle c' + k[4])); $('calques').append(l); }
-if (D.versions.length > 1) D.versions.forEach((v, k) => { const b = el('button', v.nom); b.type = 'button'; b.onclick = () => { E.v = k; panneau(); tout(); }; $('versions').append(b); }); if (BILAN) { $('temps').hidden = true; $('aide').textContent = 'Molette : zoomer. Glisser : déplacer. Survoler : voir les chiffres.'; }
-addEventListener('resize', () => { E.vue = null; tout(); });
-E.v = Math.min(D.versions.length - 1, Number(hash.get('version') ?? D.versions.length - 1)); E.soldat = hash.has('soldat') ? Number(hash.get('soldat')) : null; E.t = hash.has('t') ? Math.min(DUREE, Number(hash.get('t'))) : D.mode === 'trajet' ? DUREE : 0;
-document.fonts.ready.then(() => Promise.all(["400 27px 'Goudy Bookletter 1911'", "600 14px 'Libre Franklin'"].map((f) => document.fonts.load(f).catch(() => {})))).then(() => { panneau(); if (hash.has('zone')) { const [a, b, d, e] = hash.get('zone').split(',').map(Number); cadrer(a, b, d, e); } tout(); window.CARTE = { E, actif, aller, prete: true, position: pos }; });
-</script>
-</body>
+      // --- souris, clavier, boutons ----------------------------------------------------------------------------------
+      const c = $('carte'),
+        sol = (e) => {
+          const r = c.getBoundingClientRect();
+          return [(e.clientX - r.x - E.vue.x) / E.vue.k, (e.clientY - r.y - E.vue.y) / E.vue.k];
+        },
+        proche = (e) => {
+          if (BILAN) return null;
+          const [x, y] = sol(e),
+            v = V();
+          let m = null,
+            dm = 14 / E.vue.k;
+          for (let i = 0; i < v.n; i++) {
+            if (!present(v, i, E.t)) continue;
+            const p = pos(v, i, E.t),
+              d = Math.hypot(p[0] - x, p[1] - y);
+            if (d < dm) {
+              dm = d;
+              m = i;
+            }
+          }
+          return m;
+        };
+      let tire = null;
+      c.onpointerdown = (e) => {
+        tire = { x: e.clientX, y: e.clientY, vx: E.vue.x, vy: E.vue.y, bouge: false };
+        c.setPointerCapture(e.pointerId);
+      };
+      c.onpointermove = (e) => {
+        if (tire) {
+          if (Math.hypot(e.clientX - tire.x, e.clientY - tire.y) > 4) {
+            tire.bouge = true;
+            c.classList.add('tire');
+          }
+          if (tire.bouge) {
+            E.vue.x = tire.vx + e.clientX - tire.x;
+            E.vue.y = tire.vy + e.clientY - tire.y;
+            dessiner();
+          }
+          $('bulle').hidden = true;
+          return;
+        }
+        const b = $('bulle'),
+          [x, y] = sol(e),
+          r = $('vue').getBoundingClientRect();
+        let t = null;
+        if (BILAN) {
+          const v = V(),
+            i = Math.floor(y / 4) * v.cl + Math.floor(x / 4);
+          if (x > 0 && y > 0 && x < C.l && y < C.h && i < v.passages[0].length)
+            t = [
+              `${Math.round(x)}, ${Math.round(y)} m`,
+              `Morts : ${v.morts[0][i]} bleus, ${v.morts[1][i]} rouges`,
+              `Passages : ${v.passages[0][i]} bleus, ${v.passages[1][i]} rouges`,
+            ];
+        } else {
+          const i = proche(e),
+            v = V();
+          if (i !== null)
+            t = [
+              `Soldat ${i}, ${CAMP[camp(v, i)]}`,
+              ETATS[etat(v, i, E.t) & 15] + (etat(v, i, E.t) & 16 ? ', en chemin' : ''),
+            ];
+        }
+        b.hidden = !t;
+        if (t) {
+          b.innerHTML = '';
+          t.forEach((s, k) => b.append(el(k ? 'div' : 'b', s)));
+          b.style.left = Math.min(r.width - 230, e.clientX - r.x + 14) + 'px';
+          b.style.top = Math.min(r.height - 80, e.clientY - r.y + 14) + 'px';
+        }
+      };
+      c.onpointerup = (e) => {
+        c.classList.remove('tire');
+        if (tire && !tire.bouge && !BILAN) {
+          E.soldat = proche(e);
+          tout();
+        }
+        tire = null;
+      };
+      c.onpointerleave = () => {
+        $('bulle').hidden = true;
+      };
+      c.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault();
+          const r = c.getBoundingClientRect(),
+            x = e.clientX - r.x,
+            y = e.clientY - r.y,
+            f = Math.exp(-e.deltaY * 0.0014),
+            k = Math.max(1, Math.min(60, E.vue.k * f)),
+            q = k / E.vue.k;
+          E.vue = { k, x: x - (x - E.vue.x) * q, y: y - (y - E.vue.y) * q };
+          dessiner();
+        },
+        { passive: false },
+      );
+      c.ondblclick = () => {
+        cadrer();
+        dessiner();
+      };
+      const auTemps = (e) => {
+        const r = $('courbe').getBoundingClientRect();
+        aller(((e.clientX - r.x) / (r.width - 96)) * DUREE);
+      };
+      $('courbe').onpointerdown = (e) => {
+        $('courbe').setPointerCapture(e.pointerId);
+        auTemps(e);
+      };
+      $('courbe').onpointermove = (e) => {
+        if (e.buttons) auTemps(e);
+      };
+      const lire = (o = !E.joue) => {
+        if (o && E.t >= DUREE) E.t = 0;
+        E.joue = o;
+        $('jouer').textContent = o ? 'Pause' : 'Lire';
+        avant = performance.now();
+        if (o) requestAnimationFrame(boucle);
+      };
+      let avant = 0;
+      function boucle(t) {
+        if (!E.joue) return;
+        aller(E.t + Math.min(0.1, Math.max(0, t - avant) / 1000) * Number($('vitesse').value));
+        avant = t;
+        if (E.t >= DUREE) lire(false);
+        else requestAnimationFrame(boucle);
+      }
+      $('jouer').onclick = () => lire();
+      $('curseur').max = DUREE;
+      $('curseur').oninput = (e) => aller(Number(e.target.value));
+      addEventListener('keydown', (e) => {
+        if (BILAN || /INPUT|SELECT|BUTTON/.test(e.target.tagName)) return;
+        if (e.key === ' ') {
+          e.preventDefault();
+          lire();
+        } else if (e.key === 'ArrowRight') aller(E.t + 5);
+        else if (e.key === 'ArrowLeft') aller(E.t - 5);
+        else if (e.key === 'Escape') {
+          E.soldat = null;
+          tout();
+        }
+      });
+      for (const [k, nom] of CALQUES) {
+        const l = el('label'),
+          i = el('input');
+        i.type = 'checkbox';
+        i.checked = actif[k];
+        i.dataset.calque = k;
+        i.onchange = () => {
+          actif[k] = i.checked;
+          dessiner();
+        };
+        l.append(i, nom);
+        if (k.startsWith('camp')) l.append(el('span', '', 'cle c' + k[4]));
+        $('calques').append(l);
+      }
+      if (D.versions.length > 1)
+        D.versions.forEach((v, k) => {
+          const b = el('button', v.nom);
+          b.type = 'button';
+          b.onclick = () => {
+            E.v = k;
+            panneau();
+            tout();
+          };
+          $('versions').append(b);
+        });
+      if (BILAN) {
+        $('temps').hidden = true;
+        $('aide').textContent = 'Molette : zoomer. Glisser : déplacer. Survoler : voir les chiffres.';
+      }
+      addEventListener('resize', () => {
+        E.vue = null;
+        tout();
+      });
+      E.v = Math.min(D.versions.length - 1, Number(hash.get('version') ?? D.versions.length - 1));
+      E.soldat = hash.has('soldat') ? Number(hash.get('soldat')) : null;
+      E.t = hash.has('t') ? Math.min(DUREE, Number(hash.get('t'))) : D.mode === 'trajet' ? DUREE : 0;
+      document.fonts.ready
+        .then(() =>
+          Promise.all(
+            ["400 27px 'Goudy Bookletter 1911'", "600 14px 'Libre Franklin'"].map((f) =>
+              document.fonts.load(f).catch(() => {}),
+            ),
+          ),
+        )
+        .then(() => {
+          panneau();
+          if (hash.has('zone')) {
+            const [a, b, d, e] = hash.get('zone').split(',').map(Number);
+            cadrer(a, b, d, e);
+          }
+          tout();
+          window.CARTE = { E, actif, aller, prete: true, position: pos };
+        });
+    </script>
+  </body>
 </html>

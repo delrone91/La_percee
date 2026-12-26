@@ -82,10 +82,6 @@ else:
 p = Piece()
 
 
-def plis(amp, f=16, g=0):
-    return lambda q: bruit(q, f, g) * amp
-
-
 # ---------------------------------------------------------------- manteau ou vareuse
 K = 40
 if poilu:

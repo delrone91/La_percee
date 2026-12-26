@@ -8,42 +8,139 @@ import { borner, creerAlea } from '../commun/alea.js';
 import { VOILE } from './ressources.js';
 import { SOLEIL } from './moteur.js';
 
-const MARGE = 420, LOIN = 5, EPAISSEUR = 11, PAS = { 'Légère': 16, Normale: 30, Belle: 44 };
+const MARGE = 420,
+  LOIN = 5,
+  EPAISSEUR = 11,
+  PAS = { Légère: 16, Normale: 30, Belle: 44 };
 
 /** Des volutes en 3D qui se répètent sans raccord : des boules de coton à plusieurs échelles. */
 let volutes = null;
 function creerVolutes() {
-  if (volutes) return volutes; const n = 48, d = new Uint8Array(n * n * n * 2), A = creerAlea(41);
-  const boules = (f) => {                                          // distance au point le plus proche, un point par case
-    const p = Float32Array.from({ length: f * f * f * 3 }, A), v = new Float32Array(n * n * n); let o = 0;
-    for (let z = 0; z < n; z++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++, o++) {
-      const X = x / n * f, Y = y / n * f, Z = z / n * f, i = X | 0, j = Y | 0, k = Z | 0; let m = 9;
-      for (let c = k - 1; c <= k + 1; c++) for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) { const q = (((c + f) % f * f + (b + f) % f) * f + (a + f) % f) * 3, u = a + p[q] - X, w = b + p[q + 1] - Y, t = c + p[q + 2] - Z, e = u * u + w * w + t * t; if (e < m) m = e; }
-      v[o] = 1 - Math.min(1, Math.sqrt(m));
-    } return v;
+  if (volutes) return volutes;
+  const n = 48,
+    d = new Uint8Array(n * n * n * 2),
+    A = creerAlea(41);
+  const boules = (f) => {
+    // distance au point le plus proche, un point par case
+    const p = Float32Array.from({ length: f * f * f * 3 }, A),
+      v = new Float32Array(n * n * n);
+    let o = 0;
+    for (let z = 0; z < n; z++)
+      for (let y = 0; y < n; y++)
+        for (let x = 0; x < n; x++, o++) {
+          const X = (x / n) * f,
+            Y = (y / n) * f,
+            Z = (z / n) * f,
+            i = X | 0,
+            j = Y | 0,
+            k = Z | 0;
+          let m = 9;
+          for (let c = k - 1; c <= k + 1; c++)
+            for (let b = j - 1; b <= j + 1; b++)
+              for (let a = i - 1; a <= i + 1; a++) {
+                const q = ((((c + f) % f) * f + ((b + f) % f)) * f + ((a + f) % f)) * 3,
+                  u = a + p[q] - X,
+                  w = b + p[q + 1] - Y,
+                  t = c + p[q + 2] - Z,
+                  e = u * u + w * w + t * t;
+                if (e < m) m = e;
+              }
+          v[o] = 1 - Math.min(1, Math.sqrt(m));
+        }
+    return v;
   };
-  const a = boules(4), b = boules(8), c = boules(15); for (let i = 0; i < a.length; i++) { d[i * 2] = borner((a[i] * 0.60 + b[i] * 0.28 + c[i] * 0.12 - 0.16) * 1.55, 0, 1) * 255; d[i * 2 + 1] = borner((b[i] * 0.55 + c[i] * 0.45 - 0.14) * 1.5, 0, 1) * 255; }
-  const t = volutes = new THREE.Data3DTexture(d, n, n, n); t.format = THREE.RGFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t;
+  const a = boules(4),
+    b = boules(8),
+    c = boules(15);
+  for (let i = 0; i < a.length; i++) {
+    d[i * 2] = borner((a[i] * 0.6 + b[i] * 0.28 + c[i] * 0.12 - 0.16) * 1.55, 0, 1) * 255;
+    d[i * 2 + 1] = borner((b[i] * 0.55 + c[i] * 0.45 - 0.14) * 1.5, 0, 1) * 255;
+  }
+  const t = (volutes = new THREE.Data3DTexture(d, n, n, n));
+  t.format = THREE.RGFormat;
+  t.type = THREE.UnsignedByteType;
+  t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.unpackAlignment = 1;
+  t.needsUpdate = true;
+  return t;
 }
 
 const paysages = new Map();
 /** Le relief, pour que la fumée épouse les bosses et s'arrête au sol. */
 function creerRelief(terrain) {
-  const { nx, ny, base } = terrain, d = new Uint16Array(nx * ny); let bas = Infinity, haut = -Infinity; for (let i = 0; i < d.length; i++) { d[i] = THREE.DataUtils.toHalfFloat(base[i]); bas = Math.min(bas, base[i]); haut = Math.max(haut, base[i]); }
+  const { nx, ny, base } = terrain,
+    d = new Uint16Array(nx * ny);
+  let bas = Infinity,
+    haut = -Infinity;
+  for (let i = 0; i < d.length; i++) {
+    d[i] = THREE.DataUtils.toHalfFloat(base[i]);
+    bas = Math.min(bas, base[i]);
+    haut = Math.max(haut, base[i]);
+  }
   // Autour du secteur, une seconde image, plus grossière : les collines.
-  let collines = paysages.get(secteur); if (!collines) { const l = Math.ceil((LARGEUR + 2 * MARGE) / LOIN) + 1, h = Math.ceil((HAUTEUR + 2 * MARGE) / LOIN) + 1, e = new Uint16Array(l * h); let m = -Infinity; for (let j = 0; j < h; j++) for (let i = 0; i < l; i++) { const v = terrain.alentour(i * LOIN - MARGE, j * LOIN - MARGE); e[j * l + i] = THREE.DataUtils.toHalfFloat(v); m = Math.max(m, v); } paysages.set(secteur, collines = { d: e, l, h, haut: m }); }
-  const image = (q, l, h) => { const t = new THREE.DataTexture(q, l, h, THREE.RedFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 2; t.needsUpdate = true; return t; };
-  return { t: image(d, nx, ny), loin: image(collines.d, collines.l, collines.h), bas: bas - 6, haut: Math.max(haut, collines.haut), taille: new THREE.Vector2(nx, ny), tailleLoin: new THREE.Vector2(collines.l, collines.h) };
+  let collines = paysages.get(secteur);
+  if (!collines) {
+    const l = Math.ceil((LARGEUR + 2 * MARGE) / LOIN) + 1,
+      h = Math.ceil((HAUTEUR + 2 * MARGE) / LOIN) + 1,
+      e = new Uint16Array(l * h);
+    let m = -Infinity;
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < l; i++) {
+        const v = terrain.alentour(i * LOIN - MARGE, j * LOIN - MARGE);
+        e[j * l + i] = THREE.DataUtils.toHalfFloat(v);
+        m = Math.max(m, v);
+      }
+    paysages.set(secteur, (collines = { d: e, l, h, haut: m }));
+  }
+  const image = (q, l, h) => {
+    const t = new THREE.DataTexture(q, l, h, THREE.RedFormat, THREE.HalfFloatType);
+    t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.unpackAlignment = 2;
+    t.needsUpdate = true;
+    return t;
+  };
+  return {
+    t: image(d, nx, ny),
+    loin: image(collines.d, collines.l, collines.h),
+    bas: bas - 6,
+    haut: Math.max(haut, collines.haut),
+    taille: new THREE.Vector2(nx, ny),
+    tailleLoin: new THREE.Vector2(collines.l, collines.h),
+  };
 }
 
 export class Fumee {
   constructor(terrain, qualite) {
-    const r = creerRelief(terrain), y0 = r.bas - 2, y1 = r.haut + EPAISSEUR, g = new THREE.BoxGeometry(LARGEUR + 2 * MARGE, y1 - y0, HAUTEUR + 2 * MARGE); g.translate(LARGEUR / 2, (y0 + y1) / 2, HAUTEUR / 2); this.relief = r.t; this.loin = r.loin; this.temps = { value: 0 };
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.BackSide, defines: { PAS: PAS[qualite] || PAS.Normale, ...(qualite === 'Légère' ? {} : { OMBRES: 1 }) },
-      uniforms: { ...VOILE, uVolutes: { value: creerVolutes() }, uRelief: { value: r.t }, uReliefT: { value: r.taille }, uLoin: { value: r.loin }, uLoinT: { value: r.tailleLoin }, uTemps: this.temps, uSoleil: { value: SOLEIL }, uBornes: { value: new THREE.Vector2(y0, y1) } },
-      vertexShader: 'varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: /* glsl */`
+    const r = creerRelief(terrain),
+      y0 = r.bas - 2,
+      y1 = r.haut + EPAISSEUR,
+      g = new THREE.BoxGeometry(LARGEUR + 2 * MARGE, y1 - y0, HAUTEUR + 2 * MARGE);
+    g.translate(LARGEUR / 2, (y0 + y1) / 2, HAUTEUR / 2);
+    this.relief = r.t;
+    this.loin = r.loin;
+    this.temps = { value: 0 };
+    this.mesh = new THREE.Mesh(
+      g,
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.BackSide,
+        defines: { PAS: PAS[qualite] || PAS.Normale, ...(qualite === 'Légère' ? {} : { OMBRES: 1 }) },
+        uniforms: {
+          ...VOILE,
+          uVolutes: { value: creerVolutes() },
+          uRelief: { value: r.t },
+          uReliefT: { value: r.taille },
+          uLoin: { value: r.loin },
+          uLoinT: { value: r.tailleLoin },
+          uTemps: this.temps,
+          uSoleil: { value: SOLEIL },
+          uBornes: { value: new THREE.Vector2(y0, y1) },
+        },
+        vertexShader:
+          'varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+        fragmentShader: /* glsl */ `
         varying vec3 vP; uniform highp sampler3D uVolutes; uniform sampler2D uVue, uVueAvant, uRelief, uLoin; uniform vec2 uTaille, uReliefT, uLoinT, uBornes; uniform vec3 uSoleil; uniform float uVueMele, uTemps; uniform mat4 projectionMatrix;
         const float E = ${EPAISSEUR.toFixed(1)};
         float sol(vec2 p){
@@ -88,8 +185,13 @@ export class Fumee {
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
-    })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 4;
+      }),
+    );
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 4;
   }
 
-  avancer(dt) { this.temps.value += dt; }
+  avancer(dt) {
+    this.temps.value += dt;
+  }
 }
